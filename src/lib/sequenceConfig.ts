@@ -108,8 +108,8 @@ export const FRAME_SIZES: Readonly<Record<FrameSet, Record<FrameTier, { width: n
 /** Viewports narrower than this width/height ratio load the portrait set. */
 export const PORTRAIT_MAX_ASPECT = 0.75;
 
-/** Parallel frame downloads once the loading bar is gone. */
-export const LOAD_CONCURRENCY = 8;
+/** Parallel frame downloads once the loading bar is gone (HTTP/2: more requests in flight hide per-request latency, e.g. a cold CDN edge). */
+export const LOAD_CONCURRENCY = 12;
 
 /**
  * Decoded frames kept ready around the scroll position, as memory budgets (RGBA bytes) per tier,
