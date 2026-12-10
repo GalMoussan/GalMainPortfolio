@@ -3,6 +3,7 @@ import { caseStudies } from '@/app/ai-integration/_content/case-studies';
 import { modernAiStack } from '@/app/ai-integration/_content/about';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { FilmCard } from './FilmCard';
+import { TechList } from './TechList';
 
 /** Top to bottom, mirroring the exploded laptop: screen, logic board, base. */
 const layers = [
@@ -51,17 +52,5 @@ function StackLayer({ order, label, children }: { order: number; label: string; 
       </p>
       {children}
     </li>
-  );
-}
-
-function TechList({ items }: { items: readonly string[] }) {
-  return (
-    <ul className="m-0 mt-2 flex list-none flex-wrap gap-1.5 p-0">
-      {items.map((item) => (
-        <li key={item} className="rounded-full border border-[rgba(94,231,255,0.25)] px-2.5 py-0.5 text-[11.5px] text-[rgba(94,231,255,0.85)]">
-          {item}
-        </li>
-      ))}
-    </ul>
   );
 }

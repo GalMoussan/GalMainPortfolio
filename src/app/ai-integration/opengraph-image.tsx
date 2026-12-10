@@ -62,7 +62,7 @@ export default async function Image() {
               maxWidth: '900px',
             }}
           >
-            {config.hero.headlineLine1}
+            {config.hero.lead}
           </div>
           <div
             style={{
@@ -73,7 +73,7 @@ export default async function Image() {
               maxWidth: '900px',
             }}
           >
-            {config.hero.headlineLine2}
+            {config.hero.headline.join(' ')}
           </div>
         </div>
 

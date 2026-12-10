@@ -1,19 +1,19 @@
 import type { Metadata } from 'next';
+import { Film } from '@/components/sequence/Film';
+import { ChapterTitle } from '@/components/sequence/ChapterTitle';
+import { SERVICES_REEL } from '@/lib/sequenceConfig';
 import { getVerticalConfig } from '../_lib/verticals/_registry';
-import { ScrollRevealSection } from '@/components/ui/ScrollRevealSection';
+import { packages } from '../_content/packages';
 import { Hero } from '../_components/Hero';
-import { BeforeAfterDemo } from '../_components/BeforeAfterDemo';
-import { SocialProofStrip } from '../_components/SocialProofStrip';
-import { ComparisonDiff } from '../_components/ComparisonDiff';
-import { Services } from '../_components/Services';
+import { Packages } from '../_components/Packages';
+import { Work } from '../_components/Work';
+import { Difference } from '../_components/Difference';
+import { Process } from '../_components/Process';
 import { Training } from '../_components/Training';
 import { Development } from '../_components/Development';
-import { Process } from '../_components/Process';
-import { CaseStudies } from '../_components/CaseStudies';
 import { AboutGal } from '../_components/AboutGal';
 import { FAQ } from '../_components/FAQ';
 import { FinalCTA } from '../_components/FinalCTA';
-import { SectionTitle } from '../_components/SectionTitle';
 
 type PageProps = {
   params: { vertical?: string[] };
@@ -35,11 +35,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
+/**
+ * The services page is one film in five chapters, like the home page: after the opening, the offer
+ * and its price, then the proof, how it works, and who builds it.
+ */
 export default function AIIntegrationPage({ params }: PageProps) {
   const slug = params.vertical?.[0]?.replace(/^for-/, '') ?? 'default';
   const config = getVerticalConfig(slug);
 
-  // JSON-LD structured data
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Service',
@@ -62,113 +65,53 @@ export default function AIIntegrationPage({ params }: PageProps) {
     hasOfferCatalog: {
       '@type': 'OfferCatalog',
       name: config.displayName,
-      itemListElement: [
-        {
-          '@type': 'Offer',
-          itemOffered: {
-            '@type': 'Service',
-            name: 'Starter Agent',
-            description: config.serviceExamples.starter,
-          },
-          price: '1000',
-          priceCurrency: 'USD',
+      itemListElement: packages.map((pkg) => ({
+        '@type': 'Offer',
+        itemOffered: {
+          '@type': 'Service',
+          name: pkg.name,
+          description: config.serviceExamples[pkg.example],
         },
-        {
-          '@type': 'Offer',
-          itemOffered: {
-            '@type': 'Service',
-            name: 'Business System',
-            description: config.serviceExamples.business,
-          },
-          price: '3000',
-          priceCurrency: 'USD',
-        },
-        {
-          '@type': 'Offer',
-          itemOffered: {
-            '@type': 'Service',
-            name: 'Full Autonomous Operation',
-            description: config.serviceExamples.full,
-          },
-          price: '6000',
-          priceCurrency: 'USD',
-        },
-      ],
+        price: String(pkg.priceUSD),
+        priceCurrency: 'USD',
+      })),
     },
   };
 
   return (
     <>
-      {/* JSON-LD structured data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      {/* Section 1 - Hero */}
-      <Hero config={config} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <main>
+        <Film reel={SERVICES_REEL}>
+          <Hero config={config} />
+          <div className="film-gap" />
 
-      {/* Section 2 - Social Proof Strip */}
-      <ScrollRevealSection>
-        <SocialProofStrip tools={config.tools} />
-      </ScrollRevealSection>
+          <ChapterTitle reel={SERVICES_REEL} shot="code" />
+          <Packages config={config} />
+          <div className="film-gap" />
 
-      {/* Section 3 - Comparison Diff */}
-      <ScrollRevealSection>
-        <ComparisonDiff />
-      </ScrollRevealSection>
+          <ChapterTitle reel={SERVICES_REEL} shot="spark" />
+          <Work slugs={config.caseStudySlugs} />
+          <div className="film-gap" />
+          <Difference scenarios={config.demoScenarios} />
+          <div className="film-gap" />
 
-      {/* Section 4 - Expanded Demo (optional, uses same BeforeAfterDemo) */}
-      <ScrollRevealSection
-        id="demo-detail"
-        className="max-w-[1200px] mx-auto py-[100px]"
-      >
-        <SectionTitle eyebrow="Live example" centered>
-          See it in action.
-        </SectionTitle>
-        <BeforeAfterDemo scenarios={config.demoScenarios} />
-      </ScrollRevealSection>
+          <ChapterTitle reel={SERVICES_REEL} shot="system" />
+          <Process />
+          <div className="film-gap" />
+          <Training />
+          <div className="film-gap" />
+          <Development />
+          <div className="film-gap" />
 
-      {/* Section 5 - Services */}
-      <ScrollRevealSection>
-        <Services config={config} />
-      </ScrollRevealSection>
-
-      {/* Section 6 - Training */}
-      <ScrollRevealSection>
-        <Training />
-      </ScrollRevealSection>
-
-      {/* Section 7 - Development */}
-      <ScrollRevealSection>
-        <Development />
-      </ScrollRevealSection>
-
-      {/* Section 8 - Process */}
-      <ScrollRevealSection>
-        <Process />
-      </ScrollRevealSection>
-
-      {/* Section 9 - Case Studies */}
-      <ScrollRevealSection>
-        <CaseStudies slugs={config.caseStudySlugs} />
-      </ScrollRevealSection>
-
-      {/* Section 10 - About Gal */}
-      <ScrollRevealSection>
-        <AboutGal />
-      </ScrollRevealSection>
-
-      {/* Section 11 - FAQ */}
-      <ScrollRevealSection>
-        <FAQ additionalFaqs={config.faqAdditional} />
-      </ScrollRevealSection>
-
-      {/* Section 12 - Final CTA */}
-      <ScrollRevealSection>
-        <FinalCTA />
-      </ScrollRevealSection>
-
-      {/* Section 13 - Footer (already in layout) */}
+          <ChapterTitle reel={SERVICES_REEL} shot="shipped" />
+          <AboutGal />
+          <div className="film-gap" />
+          <FAQ additionalFaqs={config.faqAdditional} />
+          <div className="film-gap" />
+          <FinalCTA reel={SERVICES_REEL} />
+        </Film>
+      </main>
     </>
   );
 }

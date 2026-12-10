@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CUT_SCROLL_HALF, HOME_REEL, RISE_START, frameUrl, type Reel } from '../sequenceConfig';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { CUT_SCROLL_HALF, FRAME_SETS, HOME_REEL, RISE_START, SERVICES_REEL, frameUrl, type Reel } from '../sequenceConfig';
 import { filmKeyframes, timelineAt } from '../filmScroll';
 import { createTimeline } from '../sequenceTimeline';
 
@@ -108,5 +110,18 @@ describe('reels', () => {
     expect(home.shotByName('sunglasses').offset).toBe(0);
     expect(timeline.timecodeAt(other.timelineEnd)).toEqual({ chapter: '02', title: 'Contact', timecode: '00:06:05' });
     expect(timelineAt(filmKeyframes([{ y: 500, cut: 'sunglasses' }], 1000, 100, other), 1000)).toBe(other.timelineEnd);
+  });
+
+  it.each([HOME_REEL, SERVICES_REEL])('has every frame of the $id reel on disk, in every tier', (reel) => {
+    const roots = Array.from(new Set(Object.values(FRAME_SETS).flatMap((tiers) => tiers.map((tier) => tier.root))));
+    for (const root of roots) {
+      for (const { name, frameCount } of reel.sequences) {
+        const dir = join(process.cwd(), 'public', reel.frameBase, root, name);
+        const frames = readdirSync(dir).filter((file) => file.endsWith('.webp'));
+        // As many frames as the reel says, numbered from frame_0001 up to its last.
+        expect(frames, dir).toHaveLength(frameCount);
+        expect(frames, dir).toContain(`frame_${String(frameCount).padStart(4, '0')}.webp`);
+      }
+    }
   });
 });

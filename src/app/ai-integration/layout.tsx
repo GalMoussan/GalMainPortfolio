@@ -1,27 +1,45 @@
 import { Footer } from '@/components/layout/Footer';
-import { AINav } from './_components/AINav';
+import { Nav, type NavLink } from '@/components/layout/Nav';
+import { SocialSidebar } from '@/components/layout/SocialSidebar';
+import { EmailSidebar } from '@/components/layout/EmailSidebar';
 import { ConditionalAnalytics } from '@/components/ConditionalAnalytics';
 import { ConditionalScrollTracker } from '@/components/ConditionalScrollTracker';
+import { CtaButton } from './_components/CtaButton';
 
-export default function AIIntegrationLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+const links: readonly NavLink[] = [
+  { name: 'Pricing', url: '#packages' },
+  { name: 'Work', url: '#work' },
+  { name: 'Process', url: '#how-it-works' },
+  { name: 'FAQ', url: '#faq' },
+  { name: 'Contact', url: '#contact' },
+];
+
+/** The services page shares the home page's chrome: the same film, a different reel. */
+export default function AIIntegrationLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       <a
         href="#content"
-        className="btn-primary absolute -top-16 left-4 z-[100] transition-all duration-200 focus:top-4"
+        className="absolute -top-10 left-0 z-[100] rounded-full bg-[var(--green)] px-5 py-3 font-sans text-[14px] font-medium text-[var(--navy)] transition-all duration-200 focus:top-0"
       >
         Skip to Content
       </a>
-      <AINav />
-      <div id="content">
-        <main className="max-w-[1600px] mx-auto px-[25px] sm:px-[50px] lg:px-[100px] xl:px-[150px] min-h-screen pt-[100px] pb-0">
-          {children}
-        </main>
-        <Footer />
+      <Nav
+        film
+        links={links}
+        action={
+          <CtaButton source="nav" className="btn-chip">
+            Book free call
+          </CtaButton>
+        }
+      />
+      <SocialSidebar />
+      <EmailSidebar />
+      <div id="content" className="relative z-10">
+        {children}
+        <div className="bg-[#242633]">
+          <Footer />
+        </div>
       </div>
       <ConditionalScrollTracker />
       {/* Only load Analytics if user has given consent */}

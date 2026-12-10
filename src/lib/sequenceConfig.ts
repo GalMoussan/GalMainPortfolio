@@ -219,6 +219,38 @@ export const HOME_REEL: Reel = {
   ] satisfies (CutBridge & { from: SequenceName; to: SequenceName })[],
 };
 
+/**
+ * The services page film: one continuous take from the plan on the glass board to the system
+ * running at night. Each clip was generated to start on the frame the previous one ends on, so the
+ * cuts are near-matches: a short plain dissolve hides the small jump.
+ */
+export const SERVICES_REEL: Reel = {
+  id: 'services',
+  frameBase: 'services',
+  sequences: [
+    { name: 'plan', frameCount: 188, start: 0, end: 0.2 },
+    { name: 'code', frameCount: 188, start: 0.2, end: 0.4 },
+    { name: 'spark', frameCount: 188, start: 0.4, end: 0.6 },
+    { name: 'system', frameCount: 188, start: 0.6, end: 0.8 },
+    { name: 'shipped', frameCount: 188, start: 0.8, end: 1 },
+  ],
+  timelineEnd: 1.08,
+  chapterTitles: {
+    plan: 'Introduction',
+    code: 'The offer',
+    spark: 'The work',
+    system: 'How it works',
+    shipped: "Let's build",
+  },
+  priority: 'plan',
+  bridges: [
+    { from: 'plan', to: 'code', halfWidth: 0.008, maxDarkness: 0 },
+    { from: 'code', to: 'spark', halfWidth: 0.008, maxDarkness: 0 },
+    { from: 'spark', to: 'system', halfWidth: 0.008, maxDarkness: 0 },
+    { from: 'system', to: 'shipped', halfWidth: 0.008, maxDarkness: 0 },
+  ],
+};
+
 /** URL of frame `index` (0-based) of sequence `name` in the tier stored under `root` of the reel at `base`. */
 export function frameUrl(base: string, root: string, name: string, index: number): string {
   return `${base ? `/${base}` : ''}/${root}/${name}/frame_${String(index + 1).padStart(4, '0')}.webp`;

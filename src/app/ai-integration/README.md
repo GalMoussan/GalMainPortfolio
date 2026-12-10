@@ -1,6 +1,8 @@
 # AI Integration Landing Page
 
-Fixed-price AI automation services landing page with vertical variation architecture.
+Fixed-price AI automation services landing page with vertical variation architecture. Like the home
+page, it is one scroll-driven film (`SERVICES_REEL` in `src/lib/sequenceConfig.ts`) with the content
+scrolling over it in five chapters: the offer, the work, the difference, how it works, and who builds it.
 
 ## Architecture
 
@@ -9,20 +11,22 @@ Fixed-price AI automation services landing page with vertical variation architec
 ```
 src/app/ai-integration/
 ├── [[...vertical]]/           # Catch-all route for vertical variations
-│   └── page.tsx               # Main page component with generateMetadata
-├── layout.tsx                 # AI page layout (AINav, Footer, Analytics, ScrollDepthTracker)
+│   └── page.tsx               # The film and its chapters, generateMetadata, JSON-LD
+├── layout.tsx                 # Site chrome (Nav with the services links), Footer, Analytics, ScrollDepthTracker
 ├── opengraph-image.tsx        # Dynamic OG image generator (1200x630)
-├── _components/               # UI components
-│   ├── Hero.tsx               # Above-fold hero with BeforeAfterDemo
+├── _components/               # Film cards and blocks
+│   ├── Hero.tsx               # Opening screen over the first shot
+│   ├── Packages.tsx           # 3 fixed-price packages (dual currency) (#packages)
+│   ├── Work.tsx               # Case studies (#work)
+│   ├── Difference.tsx         # Agents vs automations: BeforeAfterDemo + comparison (#difference)
 │   ├── BeforeAfterDemo.tsx    # Interactive slider comparison
-│   ├── SocialProofStrip.tsx   # Tools + animated stats
-│   ├── Services.tsx           # 3-tier pricing cards (dual currency)
+│   ├── Process.tsx            # 4 steps from call to live (#how-it-works)
 │   ├── Training.tsx           # Coding-agent training offers (#training)
 │   ├── Development.tsx        # Custom development pitch (#development)
-│   ├── Process.tsx            # 4-step timeline with hover details
-│   ├── FAQ.tsx                # Accordion with analytics tracking
-│   ├── AINav.tsx              # Sticky nav with scroll effects
-│   ├── FinalCTA.tsx           # Bottom conversion CTA
+│   ├── AboutGal.tsx           # Who builds it (#about-gal)
+│   ├── FAQ.tsx                # Accordion with analytics tracking (#faq)
+│   ├── FinalCTA.tsx           # Closing screen over the last frame (#contact)
+│   ├── CtaButton.tsx          # Book-a-call / WhatsApp buttons for server components
 │   └── __tests__/             # Unit tests (Vitest)
 ├── _lib/
 │   ├── cta.ts                 # WhatsApp number, prefilled messages, Cal.com/WhatsApp CTA handlers
@@ -33,6 +37,7 @@ src/app/ai-integration/
 │       └── __tests__/         # Registry unit tests
 └── _content/                  # Shared content
     ├── about.ts               # "Modern AI stack, daily." copy (also on the homepage)
+    ├── packages.ts            # The packages and their prices (also the JSON-LD offers)
     ├── faqs.ts                # Base FAQ entries
     ├── training.ts            # Training offers
     └── case-studies.ts        # Portfolio case studies
@@ -41,15 +46,21 @@ tests/
 └── ai-integration.spec.ts     # E2E tests (Playwright)
 ```
 
+### The film
+
+The frames live in `public/services/` and are exported from Google Flow clips kept beside the repo
+(`GalsPortfolio/services-clips/src/`) by `REEL=services bash scripts/sequence/export-frames.sh`.
+Each card sits on the side of the screen its shot leaves empty (`FilmCard`'s `side`).
+
 ### Key Features
 
 1. **Vertical Variation System**: Content variations for different industries (v2)
-2. **Interactive Demo**: Before/after slider with Framer Motion
-3. **Dual Currency**: USD + ILS pricing (3.5x rate)
-4. **Analytics**: Vercel Analytics with custom event tracking
-5. **SEO**: generateMetadata, JSON-LD, OG images, sitemap, robots.txt
-6. **Accessibility**: ARIA labels, keyboard navigation, prefers-reduced-motion
-7. **Performance**: Fonts with display:swap, optimized build
+2. **Cinematic film**: The page content scrolls over a pinned, scroll-scrubbed film, as on the home page
+3. **Interactive Demo**: Before/after slider with Framer Motion
+4. **Dual Currency**: USD + ILS pricing (3.5x rate)
+5. **Analytics**: Vercel Analytics with custom event tracking
+6. **SEO**: generateMetadata, JSON-LD, OG images, sitemap, robots.txt
+7. **Accessibility**: ARIA labels, keyboard navigation, prefers-reduced-motion
 
 ## Adding a New Vertical
 
@@ -64,17 +75,10 @@ export const realEstateVertical: VerticalConfig = {
   slug: 'real-estate',
   displayName: 'AI for Real Estate',
   hero: {
-    preHeadline: 'AUTONOMOUS AI FOR REAL ESTATE',
-    painQuestion: 'Still manually following up with 100 leads?',
-    headlineLine1: 'While your competitors hire SDRs,',
-    headlineLine2: 'you deploy an AI sales team.',
+    eyebrow: 'Autonomous AI for real estate',
+    lead: 'While your competitors hire SDRs,',
+    headline: ['you deploy an', 'AI sales team.'],
     subheadline: 'I build autonomous agent systems that qualify leads, schedule showings, and nurture prospects 24/7.',
-    cyclingTexts: [
-      'Runs 24/7',
-      'Never misses a lead',
-      'Schedules 40+ showings/week',
-      'Speaks your brand voice',
-    ],
   },
   demoScenarios: [
     // ... 3 before/after scenarios specific to real estate
@@ -97,7 +101,7 @@ export const realEstateVertical: VerticalConfig = {
   },
   faqAdditional: [
     {
-      category: 'Real Estate Specific',
+      // Shown after the base questions.
       question: 'Can it integrate with my MLS?',
       answer: 'Yes. I build custom connectors to pull listings, sync updates, and trigger workflows based on new inventory or price changes.',
     },
@@ -154,18 +158,18 @@ NEXT_PUBLIC_CAL_LINK=https://cal.com/galmoussan/30min
 Before deploying to production:
 
 - [ ] **Mobile (375px, 430px)**:
-  - [ ] Hamburger menu opens/closes
+  - [ ] Nav capsule at the bottom shows every section link
+  - [ ] The subject stays in frame in every shot (portrait crop)
   - [ ] All CTAs reachable
   - [ ] No horizontal scroll
 - [ ] **Desktop (1280px, 1440px, 1920px)**:
-  - [ ] All sections visible
+  - [ ] All sections visible; cards clear of the subject
   - [ ] Slider drag works
   - [ ] Hover states work
 - [ ] **CTAs**:
   - [ ] Hero CTA opens WhatsApp with correct message
   - [ ] Nav CTA opens WhatsApp
   - [ ] Final CTA opens WhatsApp
-  - [ ] Mobile menu CTA opens WhatsApp
   - [ ] Training and Development CTAs open WhatsApp with their own messages
 - [ ] **404 Handling**:
   - [ ] `/ai-integration/for-unknown` returns 404

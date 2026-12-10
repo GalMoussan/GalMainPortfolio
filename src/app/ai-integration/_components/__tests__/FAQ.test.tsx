@@ -1,41 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { track } from '@vercel/analytics';
 import { FAQ } from '../FAQ';
+import { baseFaqs } from '../../_content/faqs';
 import type { FAQEntry } from '../../_lib/verticals/types';
 
-// Mock framer-motion to avoid animation complexity in tests
-vi.mock('framer-motion', async () => {
-  const actual = await vi.importActual('framer-motion');
-  return {
-    ...actual,
-    motion: {
-      div: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-        <div {...props}>{children}</div>
-      ),
-      p: ({ children, ...props }: React.HTMLAttributes<HTMLParagraphElement>) => (
-        <p {...props}>{children}</p>
-      ),
-    },
-    AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  };
-});
-
-// Mock usePrefersReducedMotion
-vi.mock('@/hooks/usePrefersReducedMotion', () => ({
-  usePrefersReducedMotion: () => false,
-}));
-
-// Mock track
 vi.mock('@vercel/analytics', () => ({
   track: vi.fn(),
 }));
 
 const mockAdditionalFaqs: FAQEntry[] = [
-  {
-    category: 'Test Category',
-    question: 'Test question?',
-    answer: 'Test answer.',
-  },
+  { question: 'Question 1?', answer: 'Answer 1.' },
+  { question: 'Question 2?', answer: 'Answer 2.' },
 ];
 
 describe('FAQ', () => {
@@ -43,90 +19,46 @@ describe('FAQ', () => {
     vi.clearAllMocks();
   });
 
-  it('renders the section heading', () => {
-    render(<FAQ />);
-    expect(screen.getByText(/Questions you're probably asking/)).toBeInTheDocument();
-  });
-
-  it('renders base FAQs by default', () => {
-    render(<FAQ />);
-    // Base FAQs should be present (checking for common categories)
-    expect(screen.getByText('Is this right for my business?')).toBeInTheDocument();
-  });
-
-  it('renders additional FAQs when provided', () => {
+  it('lists the base questions, then the vertical’s own', () => {
     render(<FAQ additionalFaqs={mockAdditionalFaqs} />);
-    expect(screen.getByText('Test Category')).toBeInTheDocument();
-    expect(screen.getByText('Test question?')).toBeInTheDocument();
+    const questions = screen.getAllByRole('button').map((button) => button.textContent?.replace(/[+−]$/, ''));
+    expect(questions).toEqual([...baseFaqs.map((faq) => faq.question), 'Question 1?', 'Question 2?']);
   });
 
-  it('expands FAQ when question is clicked', () => {
+  it('keeps every answer closed until its question is clicked', () => {
     render(<FAQ additionalFaqs={mockAdditionalFaqs} />);
+    expect(screen.getByText('Answer 1.')).not.toBeVisible();
 
-    const questionButton = screen.getByText('Test question?');
-    expect(screen.queryByText('Test answer.')).not.toBeInTheDocument();
-
-    fireEvent.click(questionButton);
-    expect(screen.getByText('Test answer.')).toBeInTheDocument();
+    const question = screen.getByRole('button', { name: /Question 1\?/ });
+    fireEvent.click(question);
+    expect(screen.getByText('Answer 1.')).toBeVisible();
+    expect(question).toHaveAttribute('aria-expanded', 'true');
+    expect(question).toHaveTextContent('−');
   });
 
-  it('collapses FAQ when clicked again', () => {
+  it('closes an answer when its question is clicked again', () => {
     render(<FAQ additionalFaqs={mockAdditionalFaqs} />);
-
-    const questionButton = screen.getByText('Test question?');
-
-    // Open
-    fireEvent.click(questionButton);
-    expect(screen.getByText('Test answer.')).toBeInTheDocument();
-
-    // Close
-    fireEvent.click(questionButton);
-    expect(screen.queryByText('Test answer.')).not.toBeInTheDocument();
+    const question = screen.getByRole('button', { name: /Question 1\?/ });
+    fireEvent.click(question);
+    fireEvent.click(question);
+    expect(screen.getByText('Answer 1.')).not.toBeVisible();
+    expect(question).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('shows + icon when closed and - icon when open', () => {
+  it('opens one answer at a time', () => {
     render(<FAQ additionalFaqs={mockAdditionalFaqs} />);
-
-    const questionButton = screen.getByText('Test question?').closest('button');
-    expect(questionButton).toHaveTextContent('+');
-
-    fireEvent.click(questionButton!);
-    expect(questionButton).toHaveTextContent('−');
+    fireEvent.click(screen.getByRole('button', { name: /Question 1\?/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Question 2\?/ }));
+    expect(screen.getByText('Answer 1.')).not.toBeVisible();
+    expect(screen.getByText('Answer 2.')).toBeVisible();
   });
 
-  it('groups FAQs by category', () => {
-    render(<FAQ />);
-    // Check that category headings exist
-    const categories = screen.getAllByRole('heading', { level: 3 });
-    expect(categories.length).toBeGreaterThan(0);
-  });
-
-  it('only allows one FAQ open at a time', () => {
-    const faqs: FAQEntry[] = [
-      {
-        category: 'Test',
-        question: 'Question 1?',
-        answer: 'Answer 1.',
-      },
-      {
-        category: 'Test',
-        question: 'Question 2?',
-        answer: 'Answer 2.',
-      },
-    ];
-
-    render(<FAQ additionalFaqs={faqs} />);
-
-    const q1 = screen.getByText('Question 1?');
-    const q2 = screen.getByText('Question 2?');
-
-    // Open first FAQ
-    fireEvent.click(q1);
-    expect(screen.getByText('Answer 1.')).toBeInTheDocument();
-
-    // Open second FAQ - first should close
-    fireEvent.click(q2);
-    expect(screen.queryByText('Answer 1.')).not.toBeInTheDocument();
-    expect(screen.getByText('Answer 2.')).toBeInTheDocument();
+  it('tracks opening a question, not closing it', () => {
+    render(<FAQ additionalFaqs={mockAdditionalFaqs} />);
+    const question = screen.getByRole('button', { name: /Question 1\?/ });
+    fireEvent.click(question);
+    fireEvent.click(question);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('faq_open', { question: 'Question 1?' });
   });
 });

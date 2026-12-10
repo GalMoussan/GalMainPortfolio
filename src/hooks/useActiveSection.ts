@@ -3,12 +3,16 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
-export function useActiveSection(ids: readonly string[]) {
+/**
+ * Id of the section under the nav's spy line, among `ids`. Only on film pages (`enabled`), which
+ * also start at the top on load unless a hash points into the page.
+ */
+export function useActiveSection(ids: readonly string[], enabled: boolean) {
   const pathname = usePathname();
   const [activeId, setActiveId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (pathname !== '/') {
+    if (!enabled) {
       setActiveId(null);
       return;
     }
@@ -98,11 +102,11 @@ export function useActiveSection(ids: readonly string[]) {
     resizeObserver.observe(document.body);
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('hashchange', onHashChange);
-    if (pathname === '/' && !window.location.hash) window.scrollTo(0, 0);
+    if (!window.location.hash) window.scrollTo(0, 0);
     measure();
     onHashChange();
     requestAnimationFrame(() => {
-      if (pathname === '/' && !window.location.hash) window.scrollTo(0, 0);
+      if (!window.location.hash) window.scrollTo(0, 0);
       update();
     });
 
@@ -112,7 +116,7 @@ export function useActiveSection(ids: readonly string[]) {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('hashchange', onHashChange);
     };
-  }, [ids, pathname]);
+  }, [ids, enabled, pathname]);
 
   return activeId;
 }

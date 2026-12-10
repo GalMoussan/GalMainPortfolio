@@ -2,7 +2,6 @@ export type TrainingOffer = {
   name: string;
   whoFor: string;
   points: string[];
-  price: string;
 };
 
 export const trainingOffers: TrainingOffer[] = [
@@ -16,7 +15,6 @@ export const trainingOffers: TrainingOffer[] = [
       'Connecting tools and data (MCP)',
       'Hands-on, in your own codebase',
     ],
-    price: 'on request',
   },
   {
     name: '1:1 coaching',
@@ -26,7 +24,6 @@ export const trainingOffers: TrainingOffer[] = [
       'Your workflow reviewed and tightened',
       "A setup you keep using after we're done",
     ],
-    price: 'on request',
   },
   {
     name: 'Team onboarding',
@@ -36,6 +33,5 @@ export const trainingOffers: TrainingOffer[] = [
       'Train the team on it',
       'Follow-up sessions as you scale it',
     ],
-    price: 'on request',
   },
 ];

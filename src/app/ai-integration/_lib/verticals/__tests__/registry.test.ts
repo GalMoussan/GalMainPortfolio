@@ -41,13 +41,10 @@ describe('getVerticalConfig', () => {
     expect(config.displayName).toBeDefined();
 
     // Hero section
-    expect(config.hero.preHeadline).toBeDefined();
-    expect(config.hero.painQuestion).toBeDefined();
-    expect(config.hero.headlineLine1).toBeDefined();
-    expect(config.hero.headlineLine2).toBeDefined();
+    expect(config.hero.eyebrow).toBeDefined();
+    expect(config.hero.lead).toBeDefined();
+    expect(config.hero.headline.length).toBeGreaterThan(0);
     expect(config.hero.subheadline).toBeDefined();
-    expect(config.hero.cyclingTexts).toBeInstanceOf(Array);
-    expect(config.hero.cyclingTexts.length).toBeGreaterThan(0);
 
     // Demo scenarios
     expect(config.demoScenarios).toBeInstanceOf(Array);

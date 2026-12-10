@@ -5,17 +5,11 @@ export const defaultVertical: VerticalConfig = {
   displayName: 'AI Integration & Development Services',
 
   hero: {
-    preHeadline: 'AI AGENT SYSTEMS · CUSTOM DEVELOPMENT · CODING-AGENT TRAINING',
-    painQuestion: 'Your team is still copy-pasting between 5 tools. In 2026.',
-    headlineLine1: 'While your competitors buy Zapier workflows,',
-    headlineLine2: 'you get an AI workforce.',
-    subheadline: 'I build autonomous agent systems for businesses, take on custom development, and teach teams to build with Claude Code and other coding agents. The same architecture enterprise AI teams ship, at a size and price that fits you.',
-    cyclingTexts: [
-      'Runs 24/7',
-      'Handles leads automatically',
-      'Replaces 3 spreadsheets',
-      'Never forgets a follow-up',
-    ],
+    eyebrow: 'AI agents · Development · Training',
+    lead: 'While your competitors buy Zapier workflows,',
+    headline: ['you get an', 'AI workforce.'],
+    subheadline:
+      'I build autonomous agent systems for businesses, take on custom development, and teach teams to ship with Claude Code and other coding agents. Enterprise-grade architecture, sized and priced for you.',
   },
 
   demoScenarios: [

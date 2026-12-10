@@ -456,6 +456,10 @@
     color: rgba(255, 255, 255, 0.86);
   }
 
+  .film-card.is-wide {
+    max-width: 600px;
+  }
+
   .film-card .section-heading {
     margin: 0 0 1rem;
   }
@@ -514,6 +518,12 @@
       padding-right: 96px;
     }
 
+    .film-card-row.is-left {
+      justify-content: flex-start;
+      padding-right: 12px;
+      padding-left: 96px;
+    }
+
     .film-rise {
       height: 120vh;
       height: 120svh;
@@ -551,10 +561,19 @@
       padding-right: clamp(96px, 7vw, 150px);
     }
 
+    .film-card-row.is-left {
+      padding-right: 12px;
+      padding-left: clamp(96px, 7vw, 150px);
+    }
+
     .film-card {
       width: min(460px, 36vw);
       padding: 28px;
       background: rgba(36, 38, 51, 0.84);
+    }
+
+    .film-card.is-wide {
+      width: min(600px, 44vw);
     }
 
     .film-contact {

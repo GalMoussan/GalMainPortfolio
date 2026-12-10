@@ -1,47 +1,74 @@
 'use client';
 
+import { useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import { Logo } from './Logo';
 import { useActiveSection } from '@/hooks/useActiveSection';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
 
-const sectionLinks = [
-  { name: 'About', url: '#about', id: 'about' },
-  { name: 'Experience', url: '#jobs', id: 'jobs' },
-  { name: 'Work', url: '#projects', id: 'projects' },
-  { name: 'Contact', url: '#contact', id: 'contact' },
-] as const;
+export interface NavLink {
+  name: string;
+  /** In-page anchor (`#id`, spied on) or a page path. */
+  url: string;
+}
 
-const SECTION_IDS = sectionLinks.map((link) => link.id);
+const homeLinks: readonly NavLink[] = [
+  { name: 'About', url: '#about' },
+  { name: 'Experience', url: '#jobs' },
+  { name: 'Work', url: '#projects' },
+  { name: 'Contact', url: '#contact' },
+  { name: 'Services', url: '/ai-integration' },
+];
+
+const resumeLink = (
+  <a
+    href="/resume.pdf"
+    // Dark backing: an outline alone vanishes over the bright video frames.
+    className="btn-chip"
+    target="_blank"
+    rel="noreferrer"
+  >
+    Resume
+  </a>
+);
+
+interface NavProps {
+  /** Capsule links; the home page's by default. */
+  links?: readonly NavLink[];
+  /** Chip at the top right; the résumé by default. */
+  action?: React.ReactNode;
+  /**
+   * The page plays a film: the capsule rests at the bottom of the first screen and docks once
+   * scrolled, and spies on its sections. Defaults to the home page only.
+   */
+  film?: boolean;
+}
 
 // Section links are plain in-page anchors: the browser jumps straight to the section and the film
 // cuts to its frame. A smooth scroll would fast-forward through hundreds of frames on the way.
 
-export function Nav() {
+export function Nav({ links = homeLinks, action = resumeLink, film }: NavProps) {
   const pathname = usePathname();
+  const isFilm = film ?? pathname === '/';
   const { scrolledToTop } = useScrollDirection();
-  const activeId = useActiveSection(SECTION_IDS);
-  const docked = pathname !== '/' || !scrolledToTop;
+  const sectionIds = useMemo(
+    () => links.flatMap((link) => (link.url.startsWith('#') ? [link.url.slice(1)] : [])),
+    [links],
+  );
+  const activeId = useActiveSection(sectionIds, isFilm);
+  const docked = !isFilm || !scrolledToTop;
 
   return (
     <header className={`site-chrome${docked ? ' is-docked' : ''}`}>
       <div className="site-chrome-ends">
         <Logo />
-        <a
-          href="/resume.pdf"
-          // Dark backing: an outline alone vanishes over the bright video frames.
-          className="btn-chip"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Resume
-        </a>
+        {action}
       </div>
 
       <nav aria-label="Primary">
         <ul className="nav-capsule">
-          {sectionLinks.map((link) => {
-            const isActive = activeId === link.id;
+          {links.map((link) => {
+            const isActive = link.url === `#${activeId}`;
             return (
               <li key={link.name}>
                 <a
@@ -54,11 +81,6 @@ export function Nav() {
               </li>
             );
           })}
-          <li>
-            <a href="/ai-integration" className="nav-capsule-link">
-              Services
-            </a>
-          </li>
         </ul>
       </nav>
     </header>

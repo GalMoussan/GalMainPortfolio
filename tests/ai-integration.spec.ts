@@ -1,120 +1,85 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * Opens the page and waits for the film to be ready: until then the loading screen covers the
+ * page, and the page returns to the top on hydration, undoing any earlier scroll.
+ */
+async function openPage(page: Page) {
+  await page.goto('/ai-integration');
+  await page.locator('.film[data-ready]').waitFor();
+}
 
 test.describe('AI Integration Landing Page', () => {
-  test('page loads successfully', async ({ page }) => {
-    await page.goto('/ai-integration');
+  test('page loads with the hero over the film', async ({ page }) => {
+    await openPage(page);
     await expect(page).toHaveTitle(/AI Integration, Development & Coding-Agent Training/);
-    await expect(page.locator('h1')).toBeVisible();
-  });
-
-  test('displays hero section with correct content', async ({ page }) => {
-    await page.goto('/ai-integration');
-    await expect(page.locator('text=While your competitors buy Zapier workflows')).toBeVisible();
-    await expect(page.locator('text=you get an AI workforce')).toBeVisible();
+    await expect(page.locator('canvas.film-canvas')).toBeAttached();
+    await expect(page.getByText('While your competitors buy Zapier workflows,')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('you get an AI workforce.');
   });
 
   test('scenario tab switching works', async ({ page }) => {
-    await page.goto('/ai-integration');
+    await openPage(page);
+    await page.locator('#difference').scrollIntoViewIfNeeded();
 
-    // Wait for demo component to load
-    await page.waitForSelector('text=Lead handling');
-
-    // Click second tab
-    await page.click('text=Customer support');
+    await page.getByRole('button', { name: 'Customer support' }).click();
     await expect(page.locator('text=Ticket chaos')).toBeVisible();
 
-    // Click third tab
-    await page.click('text=Data entry');
+    await page.getByRole('button', { name: 'Data entry' }).click();
     await expect(page.locator('text=Manual sync hell')).toBeVisible();
   });
 
   test('slider drag interaction works', async ({ page }) => {
-    await page.goto('/ai-integration');
-
-    // Wait for the BeforeAfterDemo to fully load by checking for scenario tabs
-    await page.waitForSelector('text=Lead handling');
-
-    // Wait for initial animation to complete (opacity: 0 → 1 takes 0.3s)
+    await openPage(page);
+    const slider = page.locator('[role="slider"]');
+    await expect(slider).toHaveCount(1);
+    await slider.scrollIntoViewIfNeeded();
+    // Let the scroll settle and the card's reveal finish before measuring.
     await page.waitForTimeout(500);
 
-    // Target the first slider (hero section) - there are 2 on the page
-    const slider = page.locator('[role="slider"]').first();
-
-    // Get slider bounding box
-    const sliderBox = await slider.boundingBox();
-    if (!sliderBox) throw new Error('Slider not found');
-
-    // Drag slider to the left
-    await page.mouse.move(sliderBox.x + sliderBox.width / 2, sliderBox.y + sliderBox.height / 2);
+    const box = await slider.boundingBox();
+    if (!box) throw new Error('Slider not found');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.mouse.move(sliderBox.x + 20, sliderBox.y + sliderBox.height / 2);
+    await page.mouse.move(box.x + 20, box.y + box.height / 2);
     await page.mouse.up();
 
-    // Verify slider moved (aria-valuenow should have changed)
-    const ariaValue = await slider.getAttribute('aria-valuenow');
-    expect(Number(ariaValue)).toBeLessThan(40);
+    expect(Number(await slider.getAttribute('aria-valuenow'))).toBeLessThan(40);
   });
 
   test('FAQ accordion expand/collapse works', async ({ page }) => {
-    await page.goto('/ai-integration');
+    await openPage(page);
+    const question = page.getByRole('button', { name: /How do I know if my workflow/ });
+    const answer = page.getByText(/Good candidates are repetitive/);
+    await question.scrollIntoViewIfNeeded();
 
-    // Scroll to FAQ section
-    await page.locator('#faq').scrollIntoViewIfNeeded();
-
-    // Find first FAQ question
-    const firstQuestion = page.locator('button:has-text("How do I know if my workflow")').first();
-    await expect(firstQuestion).toBeVisible();
-
-    // Answer should not be visible initially
-    await expect(page.locator('text=Good candidates have these patterns')).not.toBeVisible();
-
-    // Click to expand
-    await firstQuestion.click();
-    await expect(page.locator('text=Good candidates have these patterns')).toBeVisible();
-
-    // Click again to collapse
-    await firstQuestion.click();
-    await expect(page.locator('text=Good candidates have these patterns')).not.toBeVisible();
+    await expect(answer).not.toBeVisible();
+    await question.click();
+    await expect(answer).toBeVisible();
+    await question.click();
+    await expect(answer).not.toBeVisible();
   });
 
   test('CTA buttons open correct target', async ({ page, context }) => {
-    await page.goto('/ai-integration');
+    const target = /wa\.me|whatsapp\.com|cal\.com/;
+    // The popup starts blank: catch its first request to the target instead of reading its URL, and
+    // stop it there so the test never leaves localhost.
+    await context.route(target, (route) => route.abort());
+    await openPage(page);
+    const requestPromise = context.waitForEvent('request', (request) => target.test(request.url()));
+    await page.getByRole('button', { name: 'Book a free 30-min call' }).first().click();
 
-    // Listen for new page/tab
-    const pagePromise = context.waitForEvent('page');
-
-    // Click primary CTA in hero
-    const ctaButton = page.locator('button:has-text("Book free 30-min call")');
-    await ctaButton.click();
-
-    const newPage = await pagePromise;
-
-    // Get URL immediately without waiting for WhatsApp page to load
-    const url = newPage.url();
-
-    // Should open WhatsApp (wa.me or api.whatsapp.com) or Cal.com if configured
-    expect(url).toMatch(/wa\.me|whatsapp\.com|cal\.com/);
-
-    // Verify pre-filled message is included (URL-encoded)
-    if (url.includes('whatsapp')) {
+    const url = (await requestPromise).url();
+    if (/wa\.me|whatsapp/.test(url)) {
       expect(url).toContain('text=');
-      expect(url).toContain('30-min');
+      expect(decodeURIComponent(url)).toContain('30-min');
     }
-
-    // Close the new page immediately
-    await newPage.close();
   });
 
-  test('navigation links work', async ({ page }) => {
-    await page.goto('/ai-integration');
-
-    // Click "How it works" nav link
-    await page.click('a:has-text("How it works")');
-
-    // Should scroll to process section
-    await page.waitForTimeout(500); // Wait for smooth scroll
-    const processSection = page.locator('#how-it-works');
-    await expect(processSection).toBeInViewport();
+  test('navigation links jump to their sections', async ({ page }) => {
+    await openPage(page);
+    await page.getByRole('link', { name: 'Process' }).click();
+    await expect(page.locator('#how-it-works')).toBeInViewport();
   });
 
   test('vertical variation - unknown slug returns 404', async ({ page }) => {
@@ -123,43 +88,19 @@ test.describe('AI Integration Landing Page', () => {
   });
 
   test('pricing displays dual currency (USD + ILS)', async ({ page }) => {
-    await page.goto('/ai-integration');
-
-    // Scroll to services section
-    await page.locator('#what-i-build').scrollIntoViewIfNeeded();
-
-    // Check for USD pricing
-    await expect(page.locator('text=$1,000')).toBeVisible();
-
-    // Check for ILS pricing
-    await expect(page.locator('text=₪3,500 ILS')).toBeVisible();
+    await openPage(page);
+    await page.locator('#packages').scrollIntoViewIfNeeded();
+    await expect(page.getByText('$1,000', { exact: true })).toBeVisible();
+    await expect(page.getByText('₪3,500 ILS')).toBeVisible();
   });
 
-  test('mobile menu works', async ({ page }) => {
-    // Set mobile viewport
+  test('phones get the section links and the call button', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/ai-integration');
-
-    // Hamburger should be visible
-    const hamburger = page.locator('button[aria-label="Toggle menu"]');
-    await expect(hamburger).toBeVisible();
-
-    // Click hamburger to open menu
-    await hamburger.click();
-
-    // Wait for mobile menu items to appear (they're inside the fixed overlay)
-    // The mobile menu contains nav links in a flex column
-    const mobileFAQLink = page.locator('a:has-text("FAQ")').nth(1); // Second FAQ link (first is desktop)
-    await expect(mobileFAQLink).toBeVisible({ timeout: 3000 });
-
-    // Book free call button should be visible in mobile menu
-    const mobileCallButton = page.locator('button:has-text("Book free call")').nth(1); // Second button (first is desktop)
-    await expect(mobileCallButton).toBeVisible();
-
-    // Click FAQ link in mobile menu
-    await mobileFAQLink.click();
-
-    // Menu should close after clicking - check that mobile items are hidden
-    await expect(mobileFAQLink).not.toBeVisible();
+    await openPage(page);
+    const nav = page.getByRole('navigation', { name: 'Primary' });
+    for (const name of ['Pricing', 'Work', 'Process', 'FAQ', 'Contact']) {
+      await expect(nav.getByRole('link', { name, exact: true })).toBeInViewport();
+    }
+    await expect(page.getByRole('button', { name: 'Book free call' })).toBeInViewport();
   });
 });
