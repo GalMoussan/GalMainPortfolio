@@ -128,10 +128,13 @@ export const DECODE_AHEAD_SHARE = 0.7;
 /** Parallel decodes per tier: lo decodes are quick, so they never queue behind hi ones. */
 export const DECODE_CONCURRENCY: Readonly<Record<FrameTier, number>> = { hi: 3, lo: 2 };
 
-/** A hi frame this many frames from the exact position is shown in preference to any lo frame. */
-export const HI_REACH: Readonly<Record<FrameSet, number>> = {
-  full: 2,
-  portrait: 3,
+/**
+ * A hi frame this many frames from the exact position is shown in preference to any lo frame. In
+ * motion a few frames of offset go unnoticed while a soft frame doesn't, so the reach is wider.
+ */
+export const HI_REACH: Readonly<Record<FrameSet, { rest: number; moving: number }>> = {
+  full: { rest: 3, moving: 6 },
+  portrait: { rest: 4, moving: 8 },
 };
 
 /**

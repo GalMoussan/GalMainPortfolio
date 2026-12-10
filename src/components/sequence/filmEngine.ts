@@ -171,7 +171,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
    */
   const nearestFrame = (shot: Shot, index: number) => {
     const hi = closer(bracketFrames(shot, index, HI), index);
-    if (hi >= 0 && Math.abs(hi - index) <= hiReach) return hi;
+    if (hi >= 0 && Math.abs(hi - index) <= (moving ? hiReach.moving : hiReach.rest)) return hi;
     return closer(bracketFrames(shot, index, LO), index);
   };
 
