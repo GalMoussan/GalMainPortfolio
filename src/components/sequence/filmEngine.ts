@@ -5,9 +5,9 @@ import {
   DECODE_BUDGET_BYTES,
   DECODE_CONCURRENCY,
   FRAME_SIZES,
+  HI_REACH,
   LOAD_CONCURRENCY,
   LOAD_PASSES,
-  MAX_BLEND_GAP,
   PORTRAIT_MAX_ASPECT,
   PRIORITY_LO_STEP,
   PRIORITY_SEQUENCE,
@@ -20,7 +20,6 @@ import {
   SHOTS,
   TOTAL_FRAMES,
   frameIndexAt,
-  framePositionAt,
   shotByName,
   shotIndexAt,
   type Shot,
@@ -29,8 +28,6 @@ import {
 const MAX_DPR = 2;
 /** Decoded frames this far outside their decode window survive (hysteresis against churn). */
 const EVICT_MARGIN = 8;
-/** Cross-fade amounts are quantised to this many steps, so sub-pixel scrolls don't redraw. */
-const BLEND_STEPS = 32;
 /** Decoded quality of a frame. */
 const NONE = 0;
 const LO = 1;
@@ -54,7 +51,7 @@ function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, w: number, h
 }
 
 export interface FilmEngine {
-  /** Draws timeline position `t`. `moving`: scrolling, so neighbouring frames may cross-fade. */
+  /** Draws timeline position `t`. `moving`: still scrolling (at rest, the exact frame's hi version is fetched first). */
   render(t: number, moving: boolean): void;
   destroy(): void;
 }
@@ -79,10 +76,14 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   // Chosen once per load; a later rotation keeps this set and cover-fits it.
   const frameSet: FrameSet = window.innerWidth / window.innerHeight < PORTRAIT_MAX_ASPECT ? 'portrait' : 'full';
   const sizes = FRAME_SIZES[frameSet];
-  const maxBlendGap = MAX_BLEND_GAP[frameSet];
+  const hiReach = HI_REACH[frameSet];
+  // Halve the decode budgets on devices that report little memory (Chromium only reports it).
+  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const memoryScale = deviceMemory !== undefined && deviceMemory <= 4 ? 0.5 : 1;
   const windows = Object.fromEntries(
     TIERS.map((tier) => {
-      const frames = Math.floor(DECODE_BUDGET_BYTES[frameSet][tier] / (sizes[tier].width * sizes[tier].height * 4));
+      const frameBytes = sizes[tier].width * sizes[tier].height * 4;
+      const frames = Math.floor((DECODE_BUDGET_BYTES[frameSet][tier] * memoryScale) / frameBytes);
       const ahead = Math.round(frames * DECODE_AHEAD_SHARE);
       return [tier, { ahead, behind: frames - ahead }];
     }),
@@ -141,18 +142,18 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     pumpDecode();
   };
 
-  /** Decoded frames at or below and at or above fractional position `pos` within `shot` (-1 when none). */
-  const bracketFrames = (shot: Shot, pos: number) => {
+  /** Frames of at least `min` quality at or below and at or above fractional position `pos` within `shot` (-1 when none). */
+  const bracketFrames = (shot: Shot, pos: number, min: number) => {
     let below = -1;
     for (let i = Math.floor(pos); i >= 0; i--) {
-      if (quality[shot.offset + i]) {
+      if (quality[shot.offset + i] >= min) {
         below = i;
         break;
       }
     }
     let above = -1;
     for (let i = Math.ceil(pos); i < shot.frameCount; i++) {
-      if (quality[shot.offset + i]) {
+      if (quality[shot.offset + i] >= min) {
         above = i;
         break;
       }
@@ -160,15 +161,18 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     return { below, above };
   };
 
-  /** Closest decoded frame to `index` within `shot`, so a frame still in flight never blanks the canvas. */
+  /** The closer of a bracket's two frames to `pos` (-1 when neither exists). */
+  const closer = ({ below, above }: { below: number; above: number }, pos: number) =>
+    above < 0 || (below >= 0 && pos - below <= above - pos) ? below : above;
+
+  /**
+   * Frame to show for `index` within `shot` when only one can be: a hi frame within reach, else the
+   * closest decoded frame of any quality, so a frame still in flight never blanks the canvas.
+   */
   const nearestFrame = (shot: Shot, index: number) => {
-    for (let d = 0; d < shot.frameCount; d++) {
-      const before = index - d;
-      if (before >= 0 && quality[shot.offset + before]) return before;
-      const after = index + d;
-      if (after < shot.frameCount && quality[shot.offset + after]) return after;
-    }
-    return -1;
+    const hi = closer(bracketFrames(shot, index, HI), index);
+    if (hi >= 0 && Math.abs(hi - index) <= hiReach) return hi;
+    return closer(bracketFrames(shot, index, LO), index);
   };
 
   const draw = () => {
@@ -181,28 +185,19 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     const bridge = bridges.find((b) => p > b.start && p < b.start + 2 * b.halfWidth);
 
     if (!bridge) {
-      const pos = framePositionAt(shot, p);
-      const lo = Math.floor(pos);
-      const hi = Math.ceil(pos);
-      wanted = lo === hi ? [shot.offset + lo] : [shot.offset + lo, shot.offset + hi];
-      const { below, above } = bracketFrames(shot, pos);
+      // One whole frame at a time, never a blend of two: a cross-fade between frames of a moving
+      // subject reads as a soft double image. The catch-up easing keeps the stepping fine-grained.
+      const index = frameIndexAt(shot, p);
+      wanted = [shot.offset + index];
+      const frame = nearestFrame(shot, index);
       // Nothing decoded for this shot yet: keep whatever is on screen.
-      if (below < 0 && above < 0) return;
-      const nearest = above < 0 || (below >= 0 && pos - below <= above - pos) ? below : above;
-      // While moving, cross-fade the decoded frames either side of the exact position: sub-frame
-      // smooth when neighbours are decoded, a soft transition across frames still streaming in.
-      // At rest, one frame: a held blend reads as a double image where the subject moves.
-      const blend = moving && below >= 0 && above > below && above - below <= maxBlendGap;
-      const base = blend ? below : nearest;
-      const mix = blend ? Math.round(((pos - below) / (above - below)) * BLEND_STEPS) / BLEND_STEPS : 0;
-      const a = shot.offset + base;
-      const b = shot.offset + above;
-      const key = `${a}.${quality[a]}:${mix > 0 ? `${b}.${quality[b]}` : '-'}:${mix}`;
+      if (frame < 0) return;
+      const g = shot.offset + frame;
+      const key = `${g}.${quality[g]}`;
       if (key === lastKey) return;
       lastKey = key;
       drawnShot = targetShot;
-      drawCover(ctx, bitmaps[a]!, width, height);
-      if (mix > 0) drawCover(ctx, bitmaps[b]!, width, height, mix);
+      drawCover(ctx, bitmaps[g]!, width, height);
       return;
     }
 

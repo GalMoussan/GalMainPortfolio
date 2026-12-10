@@ -11,7 +11,7 @@ import { filmKeyframes, timelineAt, type FilmKeyframe, type FilmMarker } from '@
 import { createFilmEngine } from './filmEngine';
 import { Timecode } from './Timecode';
 
-/** Pause after the film lands before it stops blending and shows the nearest single frame. */
+/** Pause after the film lands before it counts as at rest (its exact sharp frame then loads first). */
 const SETTLE_MS = 80;
 
 /**

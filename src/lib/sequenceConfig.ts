@@ -1,10 +1,10 @@
 /**
  * Frame sequences for the home page film.
  *
- * Frames live in /public/sequence/<name>/frame_0001.webp … and were exported from
- * the source videos at 24fps, 1600px wide (1600×900). Frame counts are the exact
- * number of files in each folder: update them whenever a sequence is re-exported
- * (and rebuild the low tier with scripts/sequence/make-lo-frames.sh).
+ * Frames live in /public/sequence/<name>/frame_0001.webp … (plus the lo and portrait tiers, see
+ * FRAME_SIZES), exported from the 1080p, 24fps source videos by scripts/sequence/export-frames.sh.
+ * Frame counts are the exact number of files in each folder: update them whenever a sequence is
+ * re-exported.
  *
  * Positions are in timeline units. The page's content decides how much scrolling each
  * unit takes (see src/lib/filmScroll.ts): each cut sits at its chapter title.
@@ -86,22 +86,23 @@ export const PRIORITY_SEQUENCE: SequenceName = 'sunglasses';
 export const PRIORITY_LO_STEP = 6;
 
 /**
- * `full`: 1600×900 frames in /sequence. `portrait`: the centre 506×900 of the same
- * frames, scaled to 432×768, in /sequence-portrait (same frame counts): the region a
- * portrait phone shows with cover fitting anyway, at a fraction of the bytes and decode cost.
+ * `full`: landscape frames in /sequence. `portrait`: the centre 608×1080 of the same frames in
+ * /sequence-portrait (same frame counts): the region a portrait phone shows with cover fitting
+ * anyway, at a fraction of the bytes and decode cost.
  */
 export type FrameSet = 'full' | 'portrait';
 
 /**
- * `hi`: the frames above. `lo`: the same frames at 30% (full) or 50% (portrait) width, about a
- * seventh (full) of the bytes. The whole lo tier streams in first, so any scroll position has a
- * frame within a few seconds even on a slow link; hi frames replace them around the scroll position.
+ * `hi`: the frames at the source's full 1080p (portrait: 540×960). `lo`: half their width, about a
+ * third of the bytes: it covers the film while the hi frames stream in and stands in mid-flick
+ * where no hi frame is decoded yet. It is never preferred over a hi frame close by.
+ * All tiers come from scripts/sequence/export-frames.sh.
  */
 export type FrameTier = 'lo' | 'hi';
 
 export const FRAME_SIZES: Readonly<Record<FrameSet, Record<FrameTier, { width: number; height: number }>>> = {
-  full: { hi: { width: 1600, height: 900 }, lo: { width: 480, height: 270 } },
-  portrait: { hi: { width: 432, height: 768 }, lo: { width: 216, height: 384 } },
+  full: { hi: { width: 1920, height: 1080 }, lo: { width: 960, height: 540 } },
+  portrait: { hi: { width: 540, height: 960 }, lo: { width: 270, height: 480 } },
 };
 
 /** Viewports narrower than this width/height ratio load the portrait set. */
@@ -111,52 +112,43 @@ export const PORTRAIT_MAX_ASPECT = 0.75;
 export const LOAD_CONCURRENCY = 8;
 
 /**
- * Decoded frames kept ready around the scroll position, as memory budgets (RGBA bytes) per tier.
- * Drawing only ever uses these pre-decoded bitmaps, so no frame is decoded on the main thread
- * mid-scroll. The lo window is several times wider: a fast flick lands on a decoded lo frame at
- * once and sharpens when its hi frame is ready. Full: ~28 hi + ~155 lo frames; portrait: ~72 + ~145.
+ * Decoded frames kept ready around the scroll position, as memory budgets (RGBA bytes) per tier,
+ * halved on devices reporting 4 GB of memory or less. Drawing only ever uses these pre-decoded
+ * bitmaps, so no frame is decoded on the main thread mid-scroll. The lo window is wider: a fast
+ * flick lands on a decoded frame at once. Full: ~36 hi + ~62 lo frames; portrait: ~58 + ~116.
  */
 export const DECODE_BUDGET_BYTES: Readonly<Record<FrameSet, Record<FrameTier, number>>> = {
-  full: { hi: 160 * 1024 * 1024, lo: 80 * 1024 * 1024 },
-  portrait: { hi: 96 * 1024 * 1024, lo: 48 * 1024 * 1024 },
+  full: { hi: 300 * 1024 * 1024, lo: 128 * 1024 * 1024 },
+  portrait: { hi: 120 * 1024 * 1024, lo: 60 * 1024 * 1024 },
 };
 
 /** Share of each decode window placed ahead of the scroll position (scrolling down is the norm). */
 export const DECODE_AHEAD_SHARE = 0.7;
 
 /** Parallel decodes per tier: lo decodes are quick, so they never queue behind hi ones. */
-export const DECODE_CONCURRENCY: Readonly<Record<FrameTier, number>> = { hi: 2, lo: 2 };
+export const DECODE_CONCURRENCY: Readonly<Record<FrameTier, number>> = { hi: 3, lo: 2 };
 
-/**
- * Largest gap (in frames) the canvas cross-fades across while scrolling; wider gaps snap to the
- * closer frame. Phones blend wider gaps; on a large screen a wide blend reads as a double exposure.
- * Full covers the lo tier's every-4th-frame pass, so an early fast scroll still moves smoothly.
- */
-export const MAX_BLEND_GAP: Readonly<Record<FrameSet, number>> = {
-  full: 4,
-  portrait: 8,
+/** A hi frame this many frames from the exact position is shown in preference to any lo frame. */
+export const HI_REACH: Readonly<Record<FrameSet, number>> = {
+  full: 2,
+  portrait: 3,
 };
 
 /**
  * Coarse-to-fine background loading. Each pass requests every `step`th frame of a tier, either
- * of the shot on screen and the next one (`near`) or of every shot (`all`). The light lo tier
- * covers the whole film first (every 4th frame in ~2.5 MB, then the rest: ~10 MB in all), so no
- * scroll position is without a nearby frame even seconds into a visit on a slow link; hi detail
- * then fills in where it's needed first. The exact frames on screen always jump the queue (see
- * the engine's nextFetch), so a screen at rest sharpens at once.
+ * of the shot on screen and the next one (`near`, from the frame in view onwards) or of every shot
+ * (`all`). Sharp frames around the viewport come first; the lo tier covers the rest of the film
+ * in between, so no scroll position is ever far from a frame. The exact frames on screen jump the
+ * queue whenever the page is at rest (see the engine's nextFetch).
  */
 export const LOAD_PASSES: readonly { tier: FrameTier; step: number; scope: 'near' | 'all' }[] = [
   { tier: 'lo', step: 4, scope: 'near' },
-  { tier: 'lo', step: 4, scope: 'all' },
-  { tier: 'lo', step: 2, scope: 'near' },
-  { tier: 'lo', step: 2, scope: 'all' },
-  { tier: 'lo', step: 1, scope: 'near' },
-  { tier: 'lo', step: 1, scope: 'all' },
-  { tier: 'hi', step: 4, scope: 'near' },
   { tier: 'hi', step: 2, scope: 'near' },
+  { tier: 'lo', step: 4, scope: 'all' },
   { tier: 'hi', step: 1, scope: 'near' },
-  { tier: 'hi', step: 4, scope: 'all' },
+  { tier: 'lo', step: 2, scope: 'all' },
   { tier: 'hi', step: 2, scope: 'all' },
+  { tier: 'lo', step: 1, scope: 'all' },
   { tier: 'hi', step: 1, scope: 'all' },
 ];
 
