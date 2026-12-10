@@ -113,12 +113,15 @@ function instrument() {
   let last = { g: -1, root: '' };
   const draw = CanvasRenderingContext2D.prototype.drawImage;
   CanvasRenderingContext2D.prototype.drawImage = function (img, ...rest) {
+    const start = performance.now();
+    const result = draw.call(this, img, ...rest);
+    const ms = performance.now() - start;
     const m = /\/(sequence[a-z-]*)\/(\w+)\/frame_(\d+)/.exec(img.__url || '');
     if (m && this.globalAlpha === 1) {
       last = { g: OFFSETS[m[2]] + Number(m[3]) - 1, root: m[1] };
-      log.draws.push({ t: performance.now(), g: last.g });
-    }
-    return draw.call(this, img, ...rest);
+      log.draws.push({ t: start, g: last.g, ms });
+    } else if (ms > 8) log.draws.push({ t: start, g: -1, ms });
+    return result;
   };
   try {
     new PerformanceObserver((list) => {
@@ -399,14 +402,18 @@ function analyse(name, frames, draws, loafs, inputs, trace, t0, t1) {
     worstLongFrame: long.reduce((w, l) => (!w || l.d > w.d ? l : w), null),
     tiers,
     stallAt: stalls[0]?.at,
-    // What the browser was doing during the worst stall (Chrome only): the longest overlapping slices.
-    stallBusy: trace && stalls[0]
-      ? trace.slices
-          .filter((s) => s.t < stalls[0].at + stalls[0].ms && s.t + s.ms > stalls[0].at)
+    // What the browser was doing during the worst stall: the longest overlapping trace slices
+    // (Chrome) and canvas draws that took long (any browser).
+    stallBusy: stalls[0]
+      ? [
+          ...(trace?.slices ?? []).filter((s) => s.t < stalls[0].at + stalls[0].ms && s.t + s.ms > stalls[0].at),
+          ...draws.filter((d) => d.ms > 8 && d.t >= stalls[0].at && d.t <= stalls[0].at + stalls[0].ms).map((d) => ({ what: `canvas draw of frame ${d.g}`, ms: Math.round(d.ms) })),
+        ]
           .sort((a, b) => b.ms - a.ms)
           .slice(0, 5)
           .map((s) => `${s.what} ${s.ms}ms`)
       : [],
+    slowestDrawMs: Math.round(draws.filter((d) => d.t >= scrollStart && d.t <= scrollEnd).reduce((m, d) => Math.max(m, d.ms), 0)),
   };
 }
 
@@ -526,7 +533,7 @@ ${summaryRows.join('\n')}
 ${results.map(runRow).join('\n')}
 
 ${results.filter((r) => r.worstLongFrame).map((r) => `- ${r.device} ${r.name}: longest main-thread frame ${r.worstLongFrame.d} ms (${r.worstLongFrame.phases || 'no breakdown'}${r.worstLongFrame.scripts.length ? `; ${r.worstLongFrame.scripts.join(', ')}` : ''})`).join('\n')}
-${results.filter((r) => r.worstStall > LIMITS.stallMs && r.stallBusy.length).map((r) => `- ${r.device} ${r.name}: during the ${r.worstStall} ms stall Chrome was busy with: ${r.stallBusy.join('; ')}`).join('\n')}
+${results.filter((r) => r.worstStall > LIMITS.stallMs && r.stallBusy.length).map((r) => `- ${r.device} ${r.name}: during the ${r.worstStall} ms stall the browser was busy with: ${r.stallBusy.join('; ')}`).join('\n')}
 ${results.filter((r) => r.filmstrip).map((r) => `- ${r.device} ${r.name}: frames around the worst stall: ${r.filmstrip}`).join('\n')}
 `;
 writeFileSync(join(outDir, 'report.md'), report);
