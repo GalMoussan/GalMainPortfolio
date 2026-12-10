@@ -29,6 +29,13 @@ const MAX_DPR = 2;
 const EVICT_MARGIN = 8;
 /** A move of more than this many frames between two draws is a jump, not travel (see velocity). */
 const TELEPORT_FRAMES = 40;
+/**
+ * At rest the frame on screen is kept when it's this close to the exact one, and sharpened in
+ * place (see draw): stepping to the exact frame later would move the film after the scroll stopped.
+ */
+const REST_HOLD_FRAMES = 3;
+/** How long a sharper copy of the frame on screen takes to ease in (see sharpen). */
+const SHARPEN_MS = 260;
 
 /** Shot index of each global frame. */
 const SHOT_OF = SHOTS.reduce((map, shot, s) => map.fill(s, shot.offset, shot.offset + shot.frameCount), new Uint8Array(TOTAL_FRAMES));
@@ -115,6 +122,12 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   let moving = false;
   /** The opening is loaded and background streaming has begun. */
   let streaming = false;
+  /** Global index and rung quality of the whole frame on screen (-1 inside a cut bridge). */
+  let shownFrame = -1;
+  let shownQuality = 0;
+  /** Animation frame of a sharpening in progress (see sharpen). */
+  let sharpening: number | null = null;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const blobs = RUNGS.map(() => new Array<Blob | undefined>(TOTAL_FRAMES));
   const requested = RUNGS.map(() => new Uint8Array(TOTAL_FRAMES));
@@ -217,7 +230,12 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     if (!bridge) {
       // One whole frame at a time, never a blend of two: a cross-fade between frames of a moving
       // subject reads as a soft double image. The glide (see Film) keeps the stepping fine-grained.
-      const index = frameIndexAt(shot, p);
+      let index = frameIndexAt(shot, p);
+      // At rest, hold the frame already on screen when it's within reach of the exact one: the
+      // sharper copies load for it, so coming to rest changes only the detail. Stepping to the exact
+      // frame once its copy arrived would make the film move on by itself after the scroll stopped.
+      const held = shownFrame - shot.offset;
+      if (!moving && held >= 0 && held < shot.frameCount && Math.abs(held - index) <= REST_HOLD_FRAMES) index = held;
       wanted = [shot.offset + index];
       const frame = nearestFrame(shot, index);
       // Nothing decoded for this shot yet: keep whatever is on screen.
@@ -227,7 +245,12 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
       if (key === lastKey) return;
       lastKey = key;
       drawnShot = targetShot;
-      drawCover(ctx, bitmaps[g]!, width, height);
+      const sharper = !moving && g === shownFrame && quality[g] > shownQuality && !reduceMotion.matches;
+      shownFrame = g;
+      shownQuality = quality[g];
+      cancelSharpen();
+      if (sharper) sharpen(g);
+      else drawCover(ctx, bitmaps[g]!, width, height);
       return;
     }
 
@@ -244,12 +267,43 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     if (key === lastKey) return;
     lastKey = key;
     drawnShot = targetShot;
+    shownFrame = -1;
+    cancelSharpen();
     if (a >= 0) drawCover(ctx, bitmaps[ga]!, width, height);
     if (b >= 0) drawCover(ctx, bitmaps[gb]!, width, height, a >= 0 ? smoothstep(k) : 1);
     if (bridge.maxDarkness > 0) {
       ctx.fillStyle = `rgba(${BRIDGE_RGB}, ${bridge.maxDarkness * Math.sin(Math.PI * k)})`;
       ctx.fillRect(0, 0, width, height);
     }
+  };
+
+  /**
+   * Eases a sharper copy of the frame on screen in over SHARPEN_MS: swapped at once, the jump in
+   * detail reads as the picture jumping. Both copies show the same moment, so this is no blend of
+   * two frames. Each step paints the copy over the canvas at the opacity that brings its total
+   * share to the eased amount, so the softer copy needn't be kept.
+   */
+  const sharpen = (g: number) => {
+    const start = performance.now();
+    let share = 0;
+    const step = () => {
+      const bitmap = bitmaps[g];
+      // Evicted mid-way: the next draw repaints whole.
+      if (!bitmap) {
+        sharpening = null;
+        return;
+      }
+      const next = smoothstep(Math.min(1, (performance.now() - start) / SHARPEN_MS));
+      drawCover(ctx, bitmap, width, height, next >= 1 ? 1 : (next - share) / (1 - share));
+      share = next;
+      sharpening = next < 1 ? requestAnimationFrame(step) : null;
+    };
+    sharpening = requestAnimationFrame(step);
+  };
+
+  const cancelSharpen = () => {
+    if (sharpening !== null) cancelAnimationFrame(sharpening);
+    sharpening = null;
   };
 
   const scheduleDraw = () => {
@@ -267,7 +321,8 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     if (moving && ladder[rung].reach && ladder[rung].reach!.moving < 0) return -1;
     const decodable = (g: number) => g >= 0 && g < TOTAL_FRAMES && !decoding[g] && quality[g] <= rung && blobs[rung][g] !== undefined;
     const { ahead, behind } = windows[rung];
-    const lead = Math.min(ahead - 1, Math.round(Math.abs(velocity) * DECODE_LEAD_MS));
+    // At rest the film isn't heading anywhere, whatever speed it last had.
+    const lead = moving ? Math.min(ahead - 1, Math.round(Math.abs(velocity) * DECODE_LEAD_MS)) : 0;
     if (lead < 2) for (const g of wanted) if (decodable(g)) return g;
     // Positions in the direction of travel: outwards from `lead`, ahead of it and back towards (and past) the frame in view.
     const dir = velocity < 0 ? -1 : 1;
@@ -353,7 +408,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
         (blob) => {
           if (cancelled || !blob) return;
           blobs[rung][g] = blob;
-          if (inWindow(g, rung)) pumpDecode();
+          if (inWindow(g, rung) || wanted.includes(g)) pumpDecode();
         },
         // Network failure: another rung or a neighbouring frame stands in.
         () => undefined,
@@ -361,14 +416,12 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   };
 
   /**
-   * Next download, following the load passes. Shots go by urgency (on screen, the ones after it,
-   * then the ones before); in the shot on screen, frames ahead come first.
+   * Next background download, following the load passes. Shots go by urgency (on screen, the ones
+   * after it, then the ones before); in the shot on screen, frames ahead come first. The passes
+   * start at the frame in view; mid-scroll, chasing the exact frames instead would spend the
+   * bandwidth on frames already scrolled past.
    */
   const nextFetch = (): [number, number] | null => {
-    // At rest the exact frames in view jump the queue (every rung, bottom up), so the screen settles
-    // on its sharpest frame. Mid-scroll they change every frame: chasing them would spend the
-    // bandwidth on frames already scrolled past, so the passes (which start at the frame in view) lead.
-    if (!moving) for (const r of RUNGS) for (const g of wanted) if (!requested[r][g]) return [g, r];
     const p = Math.min(TIMELINE_END, Math.max(0, t));
     const current = shotIndexAt(p);
     const order = [...SHOTS.slice(current), ...SHOTS.slice(0, current).reverse()];
@@ -384,17 +437,24 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     return null;
   };
 
-  /** Keeps LOAD_CONCURRENCY downloads in flight, choosing each next frame as a slot frees up. */
+  /** Keeps LOAD_CONCURRENCY background downloads in flight, choosing each next frame as a slot frees up. */
   let inFlight = 0;
+  const start = (g: number, rung: number) => {
+    inFlight += 1;
+    void fetchFrame(g, rung).then(() => {
+      inFlight -= 1;
+      pump();
+    });
+  };
   const pump = () => {
-    while (!cancelled && inFlight < LOAD_CONCURRENCY) {
+    if (cancelled) return;
+    // At rest the frame in view loads at once on every rung, bottom up, past the concurrency cap:
+    // the screen settles on its sharpest copy without queueing behind background downloads.
+    if (!moving) for (const r of RUNGS) for (const g of wanted) if (!requested[r][g]) start(g, r);
+    while (inFlight < LOAD_CONCURRENCY) {
       const next = nextFetch();
       if (!next) return;
-      inFlight += 1;
-      void fetchFrame(...next).then(() => {
-        inFlight -= 1;
-        pump();
-      });
+      start(...next);
     }
   };
 
@@ -443,8 +503,8 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
         raf = null;
       }
       draw();
-      // Come to rest: the exact frame's sharper versions jump the download and decode queues (a
-      // rung shown only at rest decodes now).
+      // Come to rest: the frame in view loads and decodes ahead of everything else (a rung shown
+      // only at rest decodes now).
       if (!moving && streaming) {
         pump();
         pumpDecode();
@@ -454,6 +514,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
       cancelled = true;
       resizeObserver.disconnect();
       if (raf !== null) cancelAnimationFrame(raf);
+      cancelSharpen();
       for (const bitmap of bitmaps) bitmap?.close();
       decoder.destroy();
     },
