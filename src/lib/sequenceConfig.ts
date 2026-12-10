@@ -111,7 +111,8 @@ export interface TierSpec {
   decoders: number;
   /**
    * A frame of this rung this many frames from the exact position is shown in preference to any
-   * lower rung (unset on the bottom rung, which stands in wherever nothing better is near).
+   * lower rung (unset on the bottom rung, which stands in wherever nothing better is near). A
+   * negative reach never shows the rung in that state.
    */
   reach?: { rest: number; moving: number };
 }
@@ -122,16 +123,16 @@ const MB = 1024 * 1024;
  * Each set's tiers, lowest first. The bottom rung is light: it covers the whole film while the
  * others stream in, and stands in mid-flick where nothing sharper is decoded yet. Upper rungs win
  * whenever one is close by: in motion a few frames of offset go unnoticed, a soft frame doesn't.
- * In the uhd set the 4K rung reaches barely past the exact frame while moving, because a 4K
- * decode is too slow to chase a fast scroll: motion runs on sharp 1080p frames, and the 4K frames
- * take over as the film slows and settles. Every tier is cut from AI-upscaled 4K masters by
- * scripts/sequence/export-frames.sh.
+ * The uhd set's 4K rung only ever shows the film at rest: putting a new 4K frame on screen costs
+ * ~20 ms in Chrome (a 33 MB bitmap to the GPU) and its decode ~40 ms in Safari, so frames that
+ * change every refresh run on 1080p, and the exact frame sharpens to 4K once the film settles.
+ * Every tier is cut from AI-upscaled 4K masters by scripts/sequence/export-frames.sh.
  */
 export const FRAME_SETS: Readonly<Record<FrameSet, readonly TierSpec[]>> = {
   uhd: [
     { tier: 'lo', root: 'sequence-lo', width: 960, height: 540, budget: 96 * MB, decoders: 2 },
-    { tier: 'mid', root: 'sequence', width: 1920, height: 1080, budget: 200 * MB, decoders: 3, reach: { rest: 3, moving: 6 } },
-    { tier: 'hi', root: 'sequence-uhd', width: 3840, height: 2160, budget: 360 * MB, decoders: 3, reach: { rest: 2, moving: 1 } },
+    { tier: 'mid', root: 'sequence', width: 1920, height: 1080, budget: 240 * MB, decoders: 3, reach: { rest: 3, moving: 6 } },
+    { tier: 'hi', root: 'sequence-uhd', width: 3840, height: 2160, budget: 170 * MB, decoders: 1, reach: { rest: 0, moving: -1 } },
   ],
   full: [
     { tier: 'lo', root: 'sequence-lo', width: 960, height: 540, budget: 128 * MB, decoders: 2 },
@@ -157,6 +158,12 @@ export const LOAD_CONCURRENCY = 12;
 
 /** Share of each decode window placed ahead of the scroll position (scrolling down is the norm). */
 export const DECODE_AHEAD_SHARE = 0.7;
+
+/**
+ * How far ahead (ms of the film's current travel) decoding aims: about the time a frame takes from
+ * the decode queue to the screen, so in a fast scroll frames are ready where the film arrives.
+ */
+export const DECODE_LEAD_MS = 60;
 
 /**
  * Coarse-to-fine background loading; passes for a tier the set doesn't have are skipped. Each

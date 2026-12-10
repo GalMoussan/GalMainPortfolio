@@ -10,3 +10,4 @@ build/
 coverage/
 .vercel
 tsconfig.tsbuildinfo
+perf-results/

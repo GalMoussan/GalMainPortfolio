@@ -2,6 +2,7 @@ import {
   BRIDGE_RGB,
   CUT_BRIDGES,
   DECODE_AHEAD_SHARE,
+  DECODE_LEAD_MS,
   FRAME_SETS,
   LOAD_CONCURRENCY,
   LOAD_PASSES,
@@ -21,10 +22,13 @@ import {
   shotIndexAt,
   type Shot,
 } from '@/lib/sequenceTimeline';
+import { createFrameDecoder } from './frameDecoder';
 
 const MAX_DPR = 2;
 /** Decoded frames this far outside their decode window survive (hysteresis against churn). */
 const EVICT_MARGIN = 8;
+/** A move of more than this many frames between two draws is a jump, not travel (see velocity). */
+const TELEPORT_FRAMES = 40;
 
 /** Shot index of each global frame. */
 const SHOT_OF = SHOTS.reduce((map, shot, s) => map.fill(s, shot.offset, shot.offset + shot.frameCount), new Uint8Array(TOTAL_FRAMES));
@@ -68,7 +72,8 @@ interface FilmEngineOptions {
  * Streams, decodes and draws the film's frames along a quality ladder (see FRAME_SETS): the light
  * bottom rung covers the whole film early and keeps a wide window decoded, so any scroll position,
  * however fast it is reached, has a frame ready; sharper rungs take over around the scroll position.
- * Drawing only ever uses decoded bitmaps, so nothing is decoded on the main thread mid-scroll.
+ * Frames decode in Web Workers and drawing only ever uses decoded bitmaps, so nothing is decoded
+ * on the main thread, mid-scroll or otherwise.
  * A frame's quality is its rung + 1 (0: nothing decoded); each frame holds one bitmap, its best.
  */
 export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onReady }: FilmEngineOptions): FilmEngine | null {
@@ -81,10 +86,13 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   const ladder = FRAME_SETS[chooseFrameSet(memoryScale)];
   const RUNGS = ladder.map((_, r) => r);
   const TOP = ladder.length;
-  /** Load passes for the rungs this set has, by rung index. */
+  /**
+   * Load passes for the rungs this set has, by rung index. A rung shown only at rest isn't streamed
+   * in the background: its frames load one at a time, for the frame the film settles on.
+   */
   const passes = LOAD_PASSES.flatMap(({ tier, step, scope }) => {
     const rung = ladder.findIndex((spec) => spec.tier === tier);
-    return rung < 0 ? [] : [{ rung, step, scope }];
+    return rung < 0 || (ladder[rung].reach?.moving ?? 0) < 0 ? [] : [{ rung, step, scope }];
   });
 
   /**
@@ -96,6 +104,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     const ahead = Math.round(frames * DECODE_AHEAD_SHARE);
     return { ahead, behind: frames - ahead };
   });
+  const decoder = createFrameDecoder(Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 2)));
 
   let cancelled = false;
   let raf: number | null = null;
@@ -117,6 +126,9 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
 
   /** Global index of the frame in view; the decode windows are placed around it. */
   let center = 0;
+  /** Film velocity (frames per ms, smoothed) and when `center` last moved. */
+  let velocity = 0;
+  let centerAt = 0;
   /** Global indices of the exact frames the timeline position calls for. */
   let wanted: number[] = [0];
   /** Shot the timeline is in, and the shot whose frame is on the canvas. */
@@ -128,12 +140,23 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     return { ...bridge, fromShot: shotByName(bridge.from), toShot, start: toShot.start - bridge.halfWidth };
   });
 
-  const inWindow = (g: number, rung: number, margin = 0) =>
-    g >= center - windows[rung].behind - margin && g <= center + windows[rung].ahead + margin;
+  /** The decode window of `rung` around the frame in view, its larger side in the direction of travel. */
+  const inWindow = (g: number, rung: number, margin = 0) => {
+    const { ahead, behind } = windows[rung];
+    const backward = velocity < 0;
+    return g >= center - (backward ? ahead : behind) - margin && g <= center + (backward ? behind : ahead) + margin;
+  };
 
   const moveWindow = (g: number) => {
     if (g === center) return;
+    const now = performance.now();
+    const dt = now - centerAt;
+    // Velocity from consecutive moves. A pause resets it, and so does a jump (a nav link, a
+    // cut into another shot): the film lands somewhere new rather than travelling there.
+    const step = g - center;
+    velocity = dt > 150 || Math.abs(step) > TELEPORT_FRAMES ? 0 : velocity * 0.6 + (step / Math.max(1, dt)) * 0.4;
     center = g;
+    centerAt = now;
     for (let i = 0; i < TOTAL_FRAMES; i++) {
       // A frame outside its rung's window is dropped; a lower rung refills it if it's still near.
       if (quality[i] && !inWindow(i, quality[i] - 1, EVICT_MARGIN)) {
@@ -233,23 +256,35 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     if (raf === null) raf = requestAnimationFrame(draw);
   };
 
-  /** Next frame to decode on `rung`: the exact frames first, then outwards from the frame in view. */
+  /**
+   * Next frame to decode on `rung`, nearest first from where the film will be once it's decoded:
+   * DECODE_LEAD_MS of travel ahead of the frame in view. In a fast scroll, a frame decoded for the
+   * spot in view would already be behind the film when ready; one decoded for where it's heading
+   * arrives just in time. At low speed that's the exact frame in view.
+   */
   const nextDecode = (rung: number) => {
+    // A rung shown only at rest decodes only at rest: mid-scroll its frames would never be drawn.
+    if (moving && ladder[rung].reach && ladder[rung].reach!.moving < 0) return -1;
     const decodable = (g: number) => g >= 0 && g < TOTAL_FRAMES && !decoding[g] && quality[g] <= rung && blobs[rung][g] !== undefined;
-    for (const g of wanted) if (decodable(g)) return g;
     const { ahead, behind } = windows[rung];
-    for (let k = 0; k <= ahead; k++) {
-      if (decodable(center + k)) return center + k;
-      const back = center - Math.ceil((k * behind) / ahead);
-      if (back < center && decodable(back)) return back;
+    const lead = Math.min(ahead - 1, Math.round(Math.abs(velocity) * DECODE_LEAD_MS));
+    if (lead < 2) for (const g of wanted) if (decodable(g)) return g;
+    // Positions in the direction of travel: outwards from `lead`, ahead of it and back towards (and past) the frame in view.
+    const dir = velocity < 0 ? -1 : 1;
+    for (let k = 0; ; k++) {
+      const further = lead + k;
+      const nearer = lead - 1 - k;
+      if (further > ahead && nearer < -behind) return -1;
+      if (further <= ahead && decodable(center + dir * further)) return center + dir * further;
+      if (nearer >= -behind && decodable(center + dir * nearer)) return center + dir * nearer;
     }
-    return -1;
   };
 
   const decode = (g: number, rung: number) => {
     activeDecodes[rung] += 1;
     decoding[g] = 1;
-    createImageBitmap(blobs[rung][g]!)
+    decoder
+      .decode(blobs[rung][g]!)
       .then(
         (bitmap) => {
           if (cancelled || !inWindow(g, rung, EVICT_MARGIN) || quality[g] > rung) {
@@ -384,7 +419,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     if (blob && !quality[first]) {
       decoding[first] = 1;
       try {
-        bitmaps[first] = await createImageBitmap(blob);
+        bitmaps[first] = await decoder.decode(blob);
         quality[first] = rung + 1;
       } catch {
         // Undecodable: the loader still lifts and the nearest decoded frame stands in.
@@ -408,14 +443,19 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
         raf = null;
       }
       draw();
-      // Come to rest: the exact frame's sharper versions jump the download queue (see nextFetch).
-      if (!moving && streaming) pump();
+      // Come to rest: the exact frame's sharper versions jump the download and decode queues (a
+      // rung shown only at rest decodes now).
+      if (!moving && streaming) {
+        pump();
+        pumpDecode();
+      }
     },
     destroy() {
       cancelled = true;
       resizeObserver.disconnect();
       if (raf !== null) cancelAnimationFrame(raf);
       for (const bitmap of bitmaps) bitmap?.close();
+      decoder.destroy();
     },
   };
 }
