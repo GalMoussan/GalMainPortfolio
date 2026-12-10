@@ -64,14 +64,6 @@
     overflow-y: scroll;
   }
 
-  #about,
-  #jobs,
-  #projects,
-  #contact,
-  #hero {
-    scroll-margin-top: 88px;
-  }
-
   body {
     margin: 0;
     padding: 0;
@@ -342,8 +334,30 @@
     outline-offset: 2px;
   }
 
-  /* Home: scroll-scrubbed frame sequence */
-  .sequence-scrim-top {
+  /* Home film: a pinned canvas stage, the page content scrolling over it natively. */
+  .film {
+    position: relative;
+  }
+
+  .film-stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+    background: #242633;
+  }
+
+  /* Own GPU layer: content scrolling over it never repaints the full-screen canvas. */
+  .film-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    will-change: transform;
+  }
+
+  .film-scrim-top {
     position: absolute;
     inset: 0 0 auto 0;
     height: 180px;
@@ -351,28 +365,177 @@
     background: linear-gradient(180deg, rgba(20, 21, 29, 0.55) 0%, rgba(20, 21, 29, 0) 100%);
   }
 
-  .sequence-scrim-hero {
+  /* Starts back at the top of the stage, so the content scrolls over the film from the first screen. */
+  .film-flow {
+    position: relative;
+    z-index: 1;
+    margin-top: -100vh;
+    margin-top: -100svh;
+  }
+
+  /* Open film between blocks. */
+  .film-gap {
+    height: 35vh;
+    height: 35svh;
+  }
+
+  /* Legibility scrims travel with their copy: no script fades them, nothing repaints. */
+  .film-hero {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: 0 25px calc(112px + env(safe-area-inset-bottom));
+  }
+
+  /* Runs 40% of a screen past the hero and fades out there, so it leaves the screen without an
+     edge. Gradient stops are in this 140%-of-a-screen box: 71.4% is the hero's bottom edge. */
+  .film-hero-scrim {
+    position: absolute;
+    inset: 0 0 -40vh 0;
+    inset: 0 0 -40svh 0;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(180deg, #000 71.4%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 71.4%, transparent 100%);
+    /* Portrait crops put the subject behind the copy: darker, taller fade on small screens. */
+    background: linear-gradient(0deg, rgba(20, 21, 29, 0.88) 28.6%, rgba(20, 21, 29, 0.62) 58.6%, rgba(20, 21, 29, 0) 80%);
+  }
+
+  .chapter-title {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding: 0 25px;
+    text-shadow: 0 1px 24px rgba(20, 21, 29, 0.45);
+  }
+
+  .chapter-title-scrim {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    /* Portrait crops put the subject behind the copy: darker, taller fade on small screens. */
-    background: linear-gradient(0deg, rgba(20, 21, 29, 0.88) 0%, rgba(20, 21, 29, 0.62) 42%, rgba(20, 21, 29, 0) 72%);
+    background: radial-gradient(90% 40% at 0% 50%, rgba(20, 21, 29, 0.7) 0%, rgba(20, 21, 29, 0.35) 45%, rgba(20, 21, 29, 0) 80%);
   }
 
-  /* Phones show contact in a solid section after the sequence, so no scrim there. */
-  .sequence-scrim-contact {
+  /* The title fades as it nears the top, clear of the logo and timecode (lengths count from the
+     title's top entering at the bottom of the screen). */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .chapter-title-copy {
+        animation: fade-out linear both;
+        animation-timeline: view();
+        animation-range: cover 72vh cover 92vh;
+      }
+    }
+  }
+
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  .film-card-row {
+    display: flex;
+    justify-content: center;
+    padding: 0 12px;
+  }
+
+  /* Solid enough without a backdrop blur: re-blurring the film under a card on every frame is
+     the costliest thing a slower GPU could be asked to do here. */
+  .film-card {
+    width: 100%;
+    max-width: 460px;
+    padding: 20px;
+    background: rgba(36, 38, 51, 0.9);
+    border: 1px solid rgba(243, 236, 225, 0.08);
+    border-radius: 24px;
+    box-shadow: 0 24px 60px rgba(12, 13, 18, 0.35);
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  .film-card .section-heading {
+    margin: 0 0 1rem;
+  }
+
+  .film-card .section-heading-title {
+    font-size: clamp(28px, 2.6vw, 38px);
+  }
+
+  /* The phoenix rises across this stretch with nothing over it. On phones the solid contact
+     section only follows once the shot is done, so the stretch is longer. */
+  .film-rise {
+    height: 190vh;
+    height: 190svh;
+  }
+
+  .film-contact {
+    position: relative;
+    padding: 100px 25px;
+    background: #242633;
+  }
+
+  .film-contact-done {
+    position: absolute;
+    top: -100vh;
+    top: -100svh;
+    left: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .film-contact-scrim {
     display: none;
   }
 
+  @media (min-width: 640px) {
+    .film-card {
+      padding: 24px;
+    }
+  }
+
   @media (min-width: 768px) {
-    .sequence-scrim-hero {
-      background:
-        radial-gradient(125% 115% at 0% 100%, rgba(20, 21, 29, 0.88) 0%, rgba(20, 21, 29, 0.6) 42%, rgba(20, 21, 29, 0) 76%),
-        linear-gradient(0deg, rgba(20, 21, 29, 0.45) 0%, rgba(20, 21, 29, 0) 45%);
+    .film-hero,
+    .chapter-title {
+      padding-left: 100px;
+      padding-right: 100px;
     }
 
-    /* Mirror of the hero scrim: the closing copy sits bottom-right, under the phoenix. */
-    .sequence-scrim-contact {
+    .film-hero-scrim {
+      background:
+        radial-gradient(125% 82% at 0% 71.4%, rgba(20, 21, 29, 0.88) 0%, rgba(20, 21, 29, 0.6) 42%, rgba(20, 21, 29, 0) 76%),
+        linear-gradient(0deg, rgba(20, 21, 29, 0.45) 28.6%, rgba(20, 21, 29, 0) 60.7%);
+    }
+
+    .film-card-row {
+      justify-content: flex-end;
+      padding-right: 96px;
+    }
+
+    .film-rise {
+      height: 120vh;
+      height: 120svh;
+    }
+
+    /* The closing copy sits bottom-right over the risen phoenix, mirroring the hero. */
+    .film-contact {
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      min-height: 100vh;
+      min-height: 100svh;
+      padding: 0 100px 112px;
+      background: transparent;
+    }
+
+    .film-contact-done {
+      top: -25vh;
+      top: -25svh;
+    }
+
+    .film-contact-scrim {
       display: block;
       position: absolute;
       inset: 0;
@@ -383,57 +546,39 @@
     }
   }
 
-  .sequence-scrim-side {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    /* Small screens: cards sit at the bottom, so only the lower half darkens. */
-    background: linear-gradient(0deg, rgba(20, 21, 29, 0.8) 0%, rgba(20, 21, 29, 0.45) 30%, rgba(20, 21, 29, 0) 55%);
-  }
-
   @media (min-width: 1024px) {
-    .sequence-scrim-side {
-      background: linear-gradient(270deg, rgba(20, 21, 29, 0.62) 0%, rgba(20, 21, 29, 0.3) 32%, rgba(20, 21, 29, 0) 58%);
+    .film-card-row {
+      padding-right: clamp(96px, 7vw, 150px);
+    }
+
+    .film-card {
+      width: min(460px, 36vw);
+      padding: 28px;
+      background: rgba(36, 38, 51, 0.84);
+    }
+
+    .film-contact {
+      padding-bottom: 88px;
     }
   }
 
-  /* Small screens: solid, no backdrop blur. Re-blurring the canvas under a large card on every
-     scrubbed frame is the costliest thing on an iPhone, so the glass effect is desktop-only. */
-  .sequence-card {
-    background: rgba(36, 38, 51, 0.92);
-    border: 1px solid rgba(243, 236, 225, 0.08);
-    border-radius: 24px;
-    box-shadow: 0 24px 60px rgba(12, 13, 18, 0.35);
-    color: rgba(255, 255, 255, 0.86);
-    scrollbar-width: thin;
-  }
-
-  @media (min-width: 1024px) {
-    .sequence-card {
-      background: rgba(36, 38, 51, 0.72);
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
+  @media (min-width: 1280px) {
+    .film-hero,
+    .chapter-title {
+      padding-left: 150px;
     }
-  }
-
-  .sequence-card .section-heading {
-    margin: 0 0 1rem;
-  }
-
-  .sequence-card .section-heading-title {
-    font-size: clamp(28px, 2.6vw, 38px);
   }
 
   @media (max-width: 1023px) {
-    .sequence-card .section-heading {
+    .film-card .section-heading {
       margin-bottom: 0.75rem;
     }
 
-    .sequence-card .section-heading-title {
+    .film-card .section-heading-title {
       font-size: 24px;
     }
 
-    .sequence-card .section-heading-subtitle {
+    .film-card .section-heading-subtitle {
       margin-bottom: 6px;
     }
   }
@@ -567,17 +712,17 @@
     border-color: rgba(244, 165, 65, 0.6);
   }
 
-  /* Kinetic headlines: each word rises out of its own mask. Clipped below only, so exits can drift
-     up; the padding keeps descenders inside the mask without changing the line height. */
-  .kinetic-mask {
+  /* Headline words rise out of their own mask. Clipped below only; the padding keeps descenders
+     inside the mask without changing the line height. */
+  .reveal-mask {
     display: inline-block;
     padding-bottom: 0.2em;
     margin-bottom: -0.2em;
     clip-path: inset(-0.45em -0.5em 0 -0.5em);
   }
 
-  .kinetic-word,
-  .kinetic-token {
+  .reveal-word,
+  .load-word {
     display: inline-block;
   }
 
@@ -612,43 +757,6 @@
       top: 96px;
       left: 50px;
       font-size: 11px;
-    }
-  }
-
-  /* Chapter cards over the cuts: upper third on phones (bottom sheets hold the lower part),
-     the hero's lower-left corner from md up (side cards hold the right). */
-  .chapter-card-scrim {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(20, 21, 29, 0.72) 0%, rgba(20, 21, 29, 0.4) 38%, rgba(20, 21, 29, 0) 62%);
-  }
-
-  .chapter-card-copy {
-    position: absolute;
-    top: 21%;
-    left: 25px;
-    right: 25px;
-  }
-
-  @media (min-width: 768px) {
-    .chapter-card-scrim {
-      background: radial-gradient(95% 85% at 0% 100%, rgba(20, 21, 29, 0.8) 0%, rgba(20, 21, 29, 0.45) 45%, rgba(20, 21, 29, 0) 75%);
-    }
-
-    .chapter-card-copy {
-      top: auto;
-      right: auto;
-      bottom: 112px;
-      left: 100px;
-      /* Large screens only: a blurred shadow behind moving words repaints with them; phones rely
-         on the scrim. */
-      text-shadow: 0 1px 24px rgba(20, 21, 29, 0.45);
-    }
-  }
-
-  @media (min-width: 1280px) {
-    .chapter-card-copy {
-      left: 150px;
     }
   }
 
@@ -716,15 +824,58 @@
     animation: fadeup 0.3s var(--easing) forwards;
   }
 
-  /* Scroll reveal — transform + opacity only, never background or filter */
-  .reveal {
-    opacity: 1;
-    transform: none;
+  /* Scroll reveals: transform and opacity only, driven by the scroll position in CSS, so the
+     browser runs them on the compositor and they never cost a scrolling frame. Browsers without
+     scroll-driven animations show everything at rest. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .reveal {
+        animation: reveal-up linear both;
+        animation-timeline: view();
+        animation-range: cover 0vh cover 24vh;
+      }
+
+      .reveal-word {
+        animation: reveal-word linear both;
+        animation-timeline: view();
+        animation-range: cover calc(2vh + var(--i, 0) * 1.5vh) cover calc(22vh + var(--i, 0) * 1.5vh);
+      }
+    }
   }
 
-  .reveal.visible {
-    opacity: 1;
-    transform: none;
+  /* The hero is on screen from the start: its lines rise in once, as the loading screen lifts. */
+  @media (prefers-reduced-motion: no-preference) {
+    .film[data-ready] .load-word {
+      animation: reveal-word 1.1s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+      animation-delay: calc(150ms + var(--i, 0) * 90ms);
+    }
+
+    .film[data-ready] .load-in {
+      animation: reveal-up 1.1s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+      animation-delay: calc(150ms + var(--d, 0) * 90ms);
+    }
+  }
+
+  @keyframes reveal-up {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 28px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes reveal-word {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 110%, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 }
 
@@ -758,14 +909,6 @@
     html {
       scroll-padding-top: 88px;
     }
-
-    #about,
-    #jobs,
-    #projects,
-    #contact,
-    #hero {
-      scroll-margin-top: 88px;
-    }
   }
 }
 
@@ -779,8 +922,7 @@
     transition: none;
   }
 
-  .fadeup-enter,
-  .reveal {
+  .fadeup-enter {
     animation: none !important;
     transition: none !important;
     opacity: 1;

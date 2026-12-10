@@ -43,7 +43,6 @@ export function Hero({ config }: HeroProps) {
           {/* Main headline */}
           <KineticHeading
             as="h1"
-            tracking={-0.03}
             className="display m-0 mb-7 text-[clamp(40px,5.5vw,80px)] leading-[1] tracking-[-0.03em]"
           >
             {`${config.hero.headlineLine1} ${config.hero.headlineLine2}`}

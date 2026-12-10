@@ -1,12 +1,13 @@
 /**
- * Frame sequences for the home page scroll scrub.
+ * Frame sequences for the home page film.
  *
  * Frames live in /public/sequence/<name>/frame_0001.webp … and were exported from
  * the source videos at 24fps, 1600px wide (1600×900). Frame counts are the exact
- * number of files in each folder: update them whenever a sequence is re-exported.
+ * number of files in each folder: update them whenever a sequence is re-exported
+ * (and rebuild the low tier with scripts/sequence/make-lo-frames.sh).
  *
- * Positions are in timeline units: one unit is VH_PER_TIMELINE_UNIT of scrolling.
- * The first four shots span 0–1; the fire shot extends the timeline to TIMELINE_END.
+ * Positions are in timeline units. The page's content decides how much scrolling each
+ * unit takes (see src/lib/filmScroll.ts): each cut sits at its chapter title.
  */
 export type SequenceName = 'sunglasses' | 'sitting' | 'zoom' | 'explode' | 'fire';
 
@@ -29,7 +30,7 @@ export const FRAME_COUNTS: Readonly<Record<SequenceName, number>> = {
 
 /**
  * Ordered, contiguous segments from 0. Past the last segment's end the final frame
- * holds until TIMELINE_END, giving the contact overlay time on the finished shot.
+ * holds until TIMELINE_END, while the contact copy scrolls in over the finished shot.
  */
 export const SEQUENCES: readonly SequenceDefinition[] = [
   { name: 'sunglasses', frameCount: FRAME_COUNTS.sunglasses, start: 0, end: 0.25 },
@@ -41,7 +42,13 @@ export const SEQUENCES: readonly SequenceDefinition[] = [
 
 export const TIMELINE_END = 1.65;
 
-/** One chapter per shot: shown by the corner timecode and the chapter cards at each cut. */
+/**
+ * Timeline position where the phoenix starts rising in the `fire` shot. The page places it where
+ * the last card has scrolled off, so the reveal plays with nothing over it.
+ */
+export const RISE_START = 1.3;
+
+/** One chapter per shot: shown by the corner timecode and the chapter titles at each cut. */
 export const CHAPTER_TITLES: Readonly<Record<SequenceName, string>> = {
   sunglasses: 'Introduction',
   sitting: 'The builder',
@@ -53,23 +60,30 @@ export const CHAPTER_TITLES: Readonly<Record<SequenceName, string>> = {
 /** Frame rate the corner timecode counts in (the frames were cut from 24 fps footage). */
 export const TIMECODE_FPS = 24;
 
-/** Timeline span an overlay spends fading in or out; headlines leave in step with it. */
-export const OVERLAY_FADE = 0.025;
+/**
+ * Time constant (ms) of the film's catch-up to the scroll position. A mouse-wheel notch jumps
+ * the page ~100px at once; the film glides there instead of skipping a dozen frames, and lands
+ * on the scroll position ~0.25s after scrolling stops (see CATCH_UP_SNAP_PX). Never moves on its own.
+ */
+export const SCROLL_CATCH_UP_MS = 60;
 
-/** Scroll distance (vh) per timeline unit. */
-export const VH_PER_TIMELINE_UNIT = 550;
+/** Remaining catch-up distance (px of scroll, a fraction of a frame) at which the film lands. */
+export const CATCH_UP_SNAP_PX = 2;
 
-/** Scroll container height: the scrubbed distance plus the pinned viewport. */
-export const SCROLL_HEIGHT_VH = 100 + VH_PER_TIMELINE_UNIT * TIMELINE_END;
-
-/** Opening shot: decoded (sparsely, see PRIORITY_FRAME_STEP) before the loading bar is dismissed. */
-export const PRIORITY_SEQUENCE: SequenceName = 'sunglasses';
+/** Scroll jumps longer than this many viewports (nav links, Home/End) cut straight to the frame. */
+export const SCROLL_SNAP_VIEWPORTS = 1.5;
 
 /**
- * The loading bar waits for every Nth priority frame (plus the last); the frames in
- * between stream in right after, nearest to the scroll position first.
+ * Scroll distance, in viewports either side of a cut, across which its dissolve plays. The cut
+ * sits where its chapter title block meets the top of the viewport (title centred on screen).
  */
-export const PRIORITY_FRAME_STEP = 8;
+export const CUT_SCROLL_HALF = 0.3;
+
+/** Opening shot: streamed (see PRIORITY_LO_STEP) before the loading bar is dismissed. */
+export const PRIORITY_SEQUENCE: SequenceName = 'sunglasses';
+
+/** The loading bar waits for every Nth low-tier frame of the opening shot, plus its first full frame. */
+export const PRIORITY_LO_STEP = 6;
 
 /**
  * `full`: 1600×900 frames in /sequence. `portrait`: the centre 506×900 of the same
@@ -78,9 +92,16 @@ export const PRIORITY_FRAME_STEP = 8;
  */
 export type FrameSet = 'full' | 'portrait';
 
-export const FRAME_SIZES: Readonly<Record<FrameSet, { width: number; height: number }>> = {
-  full: { width: 1600, height: 900 },
-  portrait: { width: 432, height: 768 },
+/**
+ * `hi`: the frames above. `lo`: the same frames at 30% (full) or 50% (portrait) width, about a
+ * seventh (full) of the bytes. The whole lo tier streams in first, so any scroll position has a
+ * frame within a few seconds even on a slow link; hi frames replace them around the scroll position.
+ */
+export type FrameTier = 'lo' | 'hi';
+
+export const FRAME_SIZES: Readonly<Record<FrameSet, Record<FrameTier, { width: number; height: number }>>> = {
+  full: { hi: { width: 1600, height: 900 }, lo: { width: 480, height: 270 } },
+  portrait: { hi: { width: 432, height: 768 }, lo: { width: 216, height: 384 } },
 };
 
 /** Viewports narrower than this width/height ratio load the portrait set. */
@@ -90,45 +111,53 @@ export const PORTRAIT_MAX_ASPECT = 0.75;
 export const LOAD_CONCURRENCY = 8;
 
 /**
- * Decoded frames kept ready around the scroll position, as a memory budget (RGBA bytes).
- * Drawing only ever uses these pre-decoded bitmaps, so no frame is decoded on the main
- * thread mid-scroll. Portrait: ~100 frames (room for a fast flick on a phone); full: ~40.
+ * Decoded frames kept ready around the scroll position, as memory budgets (RGBA bytes) per tier.
+ * Drawing only ever uses these pre-decoded bitmaps, so no frame is decoded on the main thread
+ * mid-scroll. The lo window is several times wider: a fast flick lands on a decoded lo frame at
+ * once and sharpens when its hi frame is ready. Full: ~28 hi + ~155 lo frames; portrait: ~72 + ~145.
  */
-export const DECODE_BUDGET_BYTES: Readonly<Record<FrameSet, number>> = {
-  full: 240 * 1024 * 1024,
-  portrait: 128 * 1024 * 1024,
+export const DECODE_BUDGET_BYTES: Readonly<Record<FrameSet, Record<FrameTier, number>>> = {
+  full: { hi: 160 * 1024 * 1024, lo: 80 * 1024 * 1024 },
+  portrait: { hi: 96 * 1024 * 1024, lo: 48 * 1024 * 1024 },
 };
 
-/** Share of the decode window placed ahead of the scroll position (scrolling down is the norm). */
+/** Share of each decode window placed ahead of the scroll position (scrolling down is the norm). */
 export const DECODE_AHEAD_SHARE = 0.7;
 
-/** Parallel frame decodes. */
-export const DECODE_CONCURRENCY = 3;
+/** Parallel decodes per tier: lo decodes are quick, so they never queue behind hi ones. */
+export const DECODE_CONCURRENCY: Readonly<Record<FrameTier, number>> = { hi: 2, lo: 2 };
 
 /**
- * Largest gap (in frames) the canvas cross-fades across; wider gaps snap to the closer frame.
- * Phones blend wider gaps (smoother while frames stream in on a small screen); on a large desktop
- * screen a wide blend reads as a double exposure, so it stays near adjacent frames.
+ * Largest gap (in frames) the canvas cross-fades across while scrolling; wider gaps snap to the
+ * closer frame. Phones blend wider gaps; on a large screen a wide blend reads as a double exposure.
+ * Full covers the lo tier's every-4th-frame pass, so an early fast scroll still moves smoothly.
  */
 export const MAX_BLEND_GAP: Readonly<Record<FrameSet, number>> = {
-  full: 3,
+  full: 4,
   portrait: 8,
 };
 
 /**
- * Coarse-to-fine background loading. Each pass requests every `step`th frame, either
- * of the shot on screen and the next one (`near`) or of every shot (`all`), so any
- * scroll position soon has a frame close by and detail fills in where it's needed first.
+ * Coarse-to-fine background loading. Each pass requests every `step`th frame of a tier, either
+ * of the shot on screen and the next one (`near`) or of every shot (`all`). The light lo tier
+ * covers the whole film first (every 4th frame in ~2.5 MB, then the rest: ~10 MB in all), so no
+ * scroll position is without a nearby frame even seconds into a visit on a slow link; hi detail
+ * then fills in where it's needed first. The exact frames on screen always jump the queue (see
+ * the engine's nextFetch), so a screen at rest sharpens at once.
  */
-export const LOAD_PASSES: readonly { step: number; scope: 'near' | 'all' }[] = [
-  { step: 8, scope: 'near' },
-  { step: 4, scope: 'near' },
-  { step: 8, scope: 'all' },
-  { step: 2, scope: 'near' },
-  { step: 4, scope: 'all' },
-  { step: 1, scope: 'near' },
-  { step: 2, scope: 'all' },
-  { step: 1, scope: 'all' },
+export const LOAD_PASSES: readonly { tier: FrameTier; step: number; scope: 'near' | 'all' }[] = [
+  { tier: 'lo', step: 4, scope: 'near' },
+  { tier: 'lo', step: 4, scope: 'all' },
+  { tier: 'lo', step: 2, scope: 'near' },
+  { tier: 'lo', step: 2, scope: 'all' },
+  { tier: 'lo', step: 1, scope: 'near' },
+  { tier: 'lo', step: 1, scope: 'all' },
+  { tier: 'hi', step: 4, scope: 'near' },
+  { tier: 'hi', step: 2, scope: 'near' },
+  { tier: 'hi', step: 1, scope: 'near' },
+  { tier: 'hi', step: 4, scope: 'all' },
+  { tier: 'hi', step: 2, scope: 'all' },
+  { tier: 'hi', step: 1, scope: 'all' },
 ];
 
 export interface CutBridge {
@@ -146,6 +175,7 @@ export interface CutBridge {
  */
 export const CUT_BRIDGES: readonly CutBridge[] = [
   { from: 'sunglasses', to: 'sitting', halfWidth: 0.02, maxDarkness: 0.85 },
+  { from: 'sitting', to: 'zoom', halfWidth: 0.012, maxDarkness: 0.6 },
   { from: 'zoom', to: 'explode', halfWidth: 0.008, maxDarkness: 0 },
   { from: 'explode', to: 'fire', halfWidth: 0.02, maxDarkness: 0.85 },
 ];
@@ -153,48 +183,7 @@ export const CUT_BRIDGES: readonly CutBridge[] = [
 /** #242633 as an rgb triplet for canvas fills. */
 export const BRIDGE_RGB = '36, 38, 51';
 
-/**
- * Timeline windows in which each overlay is on screen. `other` ends as the
- * phoenix starts rising, so the reveal plays without anything over it; `contact`
- * runs to TIMELINE_END and stays up as the section scrolls away.
- */
-export const OVERLAY_WINDOWS = {
-  hero: [0, 0.23],
-  about: [0.26, 0.48],
-  work: [0.5, 0.74],
-  stack: [0.76, 0.98],
-  other: [1.02, 1.3],
-  contact: [1.4, TIMELINE_END],
-} as const satisfies Record<string, readonly [number, number]>;
-
-/**
- * Inside the about window the card steps through three panels: About (intro), About
- * (workflow, interests and tech), then Experience. Cross-fades are centred on these.
- */
-export const ABOUT_PANEL_SPLITS = [0.335, 0.39] as const;
-
-interface SectionAnchor {
-  id: string;
-  progress: number;
-  /** Below md the section sits after the sequence, so the anchor moves to the sequence's end. */
-  endBelowMd?: boolean;
-}
-
-/**
- * In-page anchors (nav links, deep links) placed at these timeline positions.
- * Each sits a little past its overlay's fade-in to absorb `scroll-padding-top`.
- */
-export const SECTION_ANCHORS: readonly SectionAnchor[] = [
-  { id: 'hero', progress: 0 },
-  { id: 'about', progress: 0.31 },
-  { id: 'jobs', progress: 0.42 },
-  { id: 'projects', progress: 0.55 },
-  { id: 'stack', progress: 0.84 },
-  { id: 'other-projects', progress: 1.06 },
-  { id: 'contact', progress: 1.46, endBelowMd: true },
-];
-
-export function frameUrl(name: SequenceName, index: number, set: FrameSet): string {
-  const root = set === 'portrait' ? 'sequence-portrait' : 'sequence';
+export function frameUrl(name: SequenceName, index: number, set: FrameSet, tier: FrameTier): string {
+  const root = `${set === 'portrait' ? 'sequence-portrait' : 'sequence'}${tier === 'lo' ? '-lo' : ''}`;
   return `/${root}/${name}/frame_${String(index + 1).padStart(4, '0')}.webp`;
 }

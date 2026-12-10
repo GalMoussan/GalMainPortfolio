@@ -1,6 +1,5 @@
 'use client';
 
-import type { MouseEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { Logo } from './Logo';
 import { useActiveSection } from '@/hooks/useActiveSection';
@@ -15,15 +14,8 @@ const sectionLinks = [
 
 const SECTION_IDS = sectionLinks.map((link) => link.id);
 
-function scrollToHash(event: MouseEvent<HTMLAnchorElement>, url: string) {
-  const id = url.startsWith('#') ? url.slice(1) : '';
-  const target = id ? document.getElementById(id) : null;
-  if (!target) return;
-  event.preventDefault();
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-  window.history.pushState(null, '', url);
-}
+// Section links are plain in-page anchors: the browser jumps straight to the section and the film
+// cuts to its frame. A smooth scroll would fast-forward through hundreds of frames on the way.
 
 export function Nav() {
   const pathname = usePathname();
@@ -54,7 +46,6 @@ export function Nav() {
               <li key={link.name}>
                 <a
                   href={link.url}
-                  onClick={(event) => scrollToHash(event, link.url)}
                   aria-current={isActive ? 'true' : undefined}
                   className={`nav-capsule-link${isActive ? ' is-active' : ''}`}
                 >

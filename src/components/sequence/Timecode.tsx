@@ -1,33 +1,34 @@
 'use client';
 
-import { useRef } from 'react';
-import { useMotionValueEvent, type MotionValue } from 'framer-motion';
-import { TIMELINE_END } from '@/lib/sequenceConfig';
+import { useEffect, useRef } from 'react';
 import { timecodeAt } from '@/lib/sequenceTimeline';
 
 const INITIAL = timecodeAt(0);
+
+/** Registers a listener for the film's timeline position; returns the unsubscribe. */
+export type TimelineSubscribe = (listener: (t: number) => void) => () => void;
 
 /**
  * Film timecode under the logo: chapter number and name, then MM:SS:FF of the frame on screen.
  * Written straight to the DOM as the timeline moves, so scrolling never re-renders it.
  */
-export function Timecode({ progress }: { progress: MotionValue<number> }) {
+export function Timecode({ subscribe }: { subscribe: TimelineSubscribe }) {
   const chapterRef = useRef<HTMLSpanElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const timecodeRef = useRef<HTMLSpanElement>(null);
-  const shown = useRef(INITIAL);
 
-  useMotionValueEvent(progress, 'change', (p) => {
-    const next = timecodeAt(Math.min(TIMELINE_END, Math.max(0, p)));
-    if (next.chapter !== shown.current.chapter && chapterRef.current && titleRef.current) {
-      chapterRef.current.textContent = next.chapter;
-      titleRef.current.textContent = next.title;
-    }
-    if (next.timecode !== shown.current.timecode && timecodeRef.current) {
-      timecodeRef.current.textContent = next.timecode;
-    }
-    shown.current = next;
-  });
+  useEffect(() => {
+    let shown = INITIAL;
+    return subscribe((t) => {
+      const next = timecodeAt(t);
+      if (next.chapter !== shown.chapter && chapterRef.current && titleRef.current) {
+        chapterRef.current.textContent = next.chapter;
+        titleRef.current.textContent = next.title;
+      }
+      if (next.timecode !== shown.timecode && timecodeRef.current) timecodeRef.current.textContent = next.timecode;
+      shown = next;
+    });
+  }, [subscribe]);
 
   return (
     <div aria-hidden="true" className="timecode">
