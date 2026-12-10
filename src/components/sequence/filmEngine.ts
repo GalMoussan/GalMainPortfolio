@@ -36,6 +36,11 @@ const TELEPORT_FRAMES = 40;
 const REST_HOLD_FRAMES = 3;
 /** How long a sharper copy of the frame on screen takes to ease in (see sharpen). */
 const SHARPEN_MS = 260;
+/**
+ * The film is gliding to a frame that hasn't changed for this long (the page itself stopped
+ * scrolling): its rest-only copy (4K) starts loading and decoding before the glide ends.
+ */
+const HEADING_STABLE_MS = 60;
 
 /** Shot index of each global frame. */
 const SHOT_OF = SHOTS.reduce((map, shot, s) => map.fill(s, shot.offset, shot.offset + shot.frameCount), new Uint8Array(TOTAL_FRAMES));
@@ -63,8 +68,11 @@ function chooseFrameSet(memoryScale: number): FrameSet {
 }
 
 export interface FilmEngine {
-  /** Draws timeline position `t`. `moving`: still scrolling (at rest, the exact frame's sharpest version is fetched first). */
-  render(t: number, moving: boolean): void;
+  /**
+   * Draws timeline position `t`. `moving`: still scrolling (at rest, the exact frame's sharpest
+   * version is fetched first). `restT`: where the film comes to rest if the scroll stops now.
+   */
+  render(t: number, moving: boolean, restT: number): void;
   destroy(): void;
 }
 
@@ -128,6 +136,12 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   /** Animation frame of a sharpening in progress (see sharpen). */
   let sharpening: number | null = null;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  /** Whether the top rung is shown only at rest (4K): its copy of the resting frame loads early. */
+  const restOnlyTop = (ladder[TOP - 1].reach?.moving ?? 0) < 0;
+  /** Frame the glide is heading to (-1 in a cut bridge), since when, and its early top-rung copy. */
+  let heading = -1;
+  let headingSince = 0;
+  let early: { g: number; bitmap: ImageBitmap } | null = null;
 
   const blobs = RUNGS.map(() => new Array<Blob | undefined>(TOTAL_FRAMES));
   const requested = RUNGS.map(() => new Uint8Array(TOTAL_FRAMES));
@@ -237,6 +251,15 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
       const held = shownFrame - shot.offset;
       if (!moving && held >= 0 && held < shot.frameCount && Math.abs(held - index) <= REST_HOLD_FRAMES) index = held;
       wanted = [shot.offset + index];
+      // The resting frame's sharpest copy, prepared during the glide, joins the decoded frames.
+      if (!moving && early && early.g === wanted[0]) {
+        if (quality[early.g] < TOP) {
+          bitmaps[early.g]?.close();
+          bitmaps[early.g] = early.bitmap;
+          quality[early.g] = TOP;
+        } else early.bitmap.close();
+        early = null;
+      }
       const frame = nearestFrame(shot, index);
       // Nothing decoded for this shot yet: keep whatever is on screen.
       if (frame < 0) return;
@@ -409,6 +432,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
           if (cancelled || !blob) return;
           blobs[rung][g] = blob;
           if (inWindow(g, rung) || wanted.includes(g)) pumpDecode();
+          if (g === heading) prepareHeading();
         },
         // Network failure: another rung or a neighbouring frame stands in.
         () => undefined,
@@ -494,8 +518,51 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     pump();
   });
 
+  /** Global frame the film rests on at timeline position `p` (-1 inside a cut bridge). */
+  const restingFrame = (p: number) => {
+    if (bridges.some((b) => p > b.start && p < b.start + 2 * b.halfWidth)) return -1;
+    const shot = SHOTS[shotIndexAt(p)];
+    return shot.offset + frameIndexAt(shot, p);
+  };
+
+  /**
+   * Mid-glide, once the frame the film is heading to stays put: loads and decodes its rest-only
+   * copy, so the film can sharpen as soon as it stops instead of starting to load then.
+   */
+  const prepareHeading = () => {
+    const g = heading;
+    const top = TOP - 1;
+    if (!restOnlyTop || !moving || g < 0 || performance.now() - headingSince < HEADING_STABLE_MS) return;
+    if (quality[g] === TOP || early?.g === g || decoding[g]) return;
+    if (!requested[top][g]) {
+      start(g, top);
+      return;
+    }
+    const blob = blobs[top][g];
+    // Still downloading: its arrival calls back here.
+    if (!blob) return;
+    decoding[g] = 1;
+    decoder
+      .decode(blob)
+      .then(
+        (bitmap) => {
+          if (cancelled || (g !== heading && !wanted.includes(g))) {
+            bitmap.close();
+            return;
+          }
+          early?.bitmap.close();
+          early = { g, bitmap };
+          if (!moving) scheduleDraw();
+        },
+        () => undefined,
+      )
+      .finally(() => {
+        decoding[g] = 0;
+      });
+  };
+
   return {
-    render(nextT, nextMoving) {
+    render(nextT, nextMoving, restT) {
       t = nextT;
       moving = nextMoving;
       if (raf !== null) {
@@ -503,6 +570,14 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
         raf = null;
       }
       draw();
+      if (streaming) {
+        const g = restingFrame(Math.min(TIMELINE_END, Math.max(0, restT)));
+        if (g !== heading) {
+          heading = g;
+          headingSince = performance.now();
+        }
+        prepareHeading();
+      }
       // Come to rest: the frame in view loads and decodes ahead of everything else (a rung shown
       // only at rest decodes now).
       if (!moving && streaming) {
@@ -516,6 +591,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
       if (raf !== null) cancelAnimationFrame(raf);
       cancelSharpen();
       for (const bitmap of bitmaps) bitmap?.close();
+      early?.bitmap.close();
       decoder.destroy();
     },
   };

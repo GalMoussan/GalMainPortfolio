@@ -57,7 +57,7 @@ export function Film({ children }: { children: React.ReactNode }) {
 
     const show = (moving: boolean) => {
       const t = timelineAt(keyframes, shown);
-      engine.render(t, moving);
+      engine.render(t, moving, moving ? timelineAt(keyframes, target) : t);
       listeners.current.forEach((listener) => listener(t));
     };
 
