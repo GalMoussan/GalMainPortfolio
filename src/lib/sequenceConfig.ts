@@ -2,7 +2,7 @@
  * Frame sequences for the home page film.
  *
  * Frames live in /public/sequence/<name>/frame_0001.webp … (plus the lo and portrait tiers, see
- * FRAME_SIZES), exported from the 1080p, 24fps source videos by scripts/sequence/export-frames.sh.
+ * FRAME_SETS), cut from AI-upscaled 4K masters of the 24fps source videos by scripts/sequence/export-frames.sh.
  * Frame counts are the exact number of files in each folder: update them whenever a sequence is
  * re-exported.
  *
@@ -61,14 +61,15 @@ export const CHAPTER_TITLES: Readonly<Record<SequenceName, string>> = {
 export const TIMECODE_FPS = 24;
 
 /**
- * Time constant (ms) of the film's catch-up to the scroll position. A mouse-wheel notch jumps
- * the page ~100px at once; the film glides there instead of skipping a dozen frames, and lands
- * on the scroll position ~0.25s after scrolling stops (see CATCH_UP_SNAP_PX). Never moves on its own.
+ * Time constant (ms) of the film's glide towards the scroll position: like a camera on a dolly,
+ * it eases in and out of every move instead of starting and stopping dead, and a mouse-wheel notch
+ * (~100px at once) becomes a smooth push rather than a skip of a dozen frames. It settles ~0.35s
+ * after scrolling stops (95%) and never moves without a scroll to follow.
  */
-export const SCROLL_CATCH_UP_MS = 60;
+export const SCROLL_CATCH_UP_MS = 115;
 
-/** Remaining catch-up distance (px of scroll, a fraction of a frame) at which the film lands. */
-export const CATCH_UP_SNAP_PX = 2;
+/** Remaining glide distance (px of scroll, a fraction of a frame) at which the film lands. */
+export const CATCH_UP_SNAP_PX = 3;
 
 /** Scroll jumps longer than this many viewports (nav links, Home/End) cut straight to the frame. */
 export const SCROLL_SNAP_VIEWPORTS = 1.5;
@@ -86,72 +87,97 @@ export const PRIORITY_SEQUENCE: SequenceName = 'sunglasses';
 export const PRIORITY_LO_STEP = 6;
 
 /**
- * `full`: landscape frames in /sequence. `portrait`: the centre 608×1080 of the same frames in
- * /sequence-portrait (same frame counts): the region a portrait phone shows with cover fitting
- * anyway, at a fraction of the bytes and decode cost.
+ * `uhd`: for screens that show the film at more than 1080p (Retina laptops, 4K and 5K displays).
+ * `full`: other landscape screens. `portrait`: the centre 1216×2160 of the 4K masters, the region
+ * a portrait phone shows with cover fitting anyway. All sets share frame counts.
  */
-export type FrameSet = 'full' | 'portrait';
+export type FrameSet = 'uhd' | 'full' | 'portrait';
+
+/** A rung of a set's quality ladder; LOAD_PASSES refer to rungs by this name. */
+export type FrameTier = 'lo' | 'mid' | 'hi';
+
+export interface TierSpec {
+  tier: FrameTier;
+  /** Folder under /public. */
+  root: string;
+  width: number;
+  height: number;
+  /**
+   * Decoded frames kept ready around the scroll position, as a memory budget (RGBA bytes at the
+   * frame's own size); halved on devices reporting 4 GB of memory or less.
+   */
+  budget: number;
+  /** Parallel decodes. */
+  decoders: number;
+  /**
+   * A frame of this rung this many frames from the exact position is shown in preference to any
+   * lower rung (unset on the bottom rung, which stands in wherever nothing better is near).
+   */
+  reach?: { rest: number; moving: number };
+}
+
+const MB = 1024 * 1024;
 
 /**
- * `hi`: the frames at the source's full 1080p (portrait: 540×960). `lo`: half their width, about a
- * third of the bytes: it covers the film while the hi frames stream in and stands in mid-flick
- * where no hi frame is decoded yet. It is never preferred over a hi frame close by.
- * All tiers come from scripts/sequence/export-frames.sh.
+ * Each set's tiers, lowest first. The bottom rung is light: it covers the whole film while the
+ * others stream in, and stands in mid-flick where nothing sharper is decoded yet. Upper rungs win
+ * whenever one is close by: in motion a few frames of offset go unnoticed, a soft frame doesn't.
+ * In the uhd set the 4K rung reaches barely past the exact frame while moving, because a 4K
+ * decode is too slow to chase a fast scroll: motion runs on sharp 1080p frames, and the 4K frames
+ * take over as the film slows and settles. Every tier is cut from AI-upscaled 4K masters by
+ * scripts/sequence/export-frames.sh.
  */
-export type FrameTier = 'lo' | 'hi';
-
-export const FRAME_SIZES: Readonly<Record<FrameSet, Record<FrameTier, { width: number; height: number }>>> = {
-  full: { hi: { width: 1920, height: 1080 }, lo: { width: 960, height: 540 } },
-  portrait: { hi: { width: 540, height: 960 }, lo: { width: 270, height: 480 } },
+export const FRAME_SETS: Readonly<Record<FrameSet, readonly TierSpec[]>> = {
+  uhd: [
+    { tier: 'lo', root: 'sequence-lo', width: 960, height: 540, budget: 96 * MB, decoders: 2 },
+    { tier: 'mid', root: 'sequence', width: 1920, height: 1080, budget: 200 * MB, decoders: 3, reach: { rest: 3, moving: 6 } },
+    { tier: 'hi', root: 'sequence-uhd', width: 3840, height: 2160, budget: 360 * MB, decoders: 3, reach: { rest: 2, moving: 1 } },
+  ],
+  full: [
+    { tier: 'lo', root: 'sequence-lo', width: 960, height: 540, budget: 128 * MB, decoders: 2 },
+    { tier: 'hi', root: 'sequence', width: 1920, height: 1080, budget: 300 * MB, decoders: 3, reach: { rest: 3, moving: 6 } },
+  ],
+  portrait: [
+    { tier: 'lo', root: 'sequence-portrait-lo', width: 270, height: 480, budget: 60 * MB, decoders: 2 },
+    { tier: 'hi', root: 'sequence-portrait', width: 720, height: 1280, budget: 160 * MB, decoders: 3, reach: { rest: 4, moving: 8 } },
+  ],
 };
 
 /** Viewports narrower than this width/height ratio load the portrait set. */
 export const PORTRAIT_MAX_ASPECT = 0.75;
 
+/**
+ * Landscape screens whose canvas needs more device pixels across than this (1080p frames would be
+ * stretched by more than 25%) load the uhd set, unless the device is low on memory or asks to save data.
+ */
+export const UHD_MIN_CANVAS_WIDTH = 2400;
+
 /** Parallel frame downloads once the loading bar is gone (HTTP/2: more requests in flight hide per-request latency, e.g. a cold CDN edge). */
 export const LOAD_CONCURRENCY = 12;
-
-/**
- * Decoded frames kept ready around the scroll position, as memory budgets (RGBA bytes) per tier,
- * halved on devices reporting 4 GB of memory or less. Drawing only ever uses these pre-decoded
- * bitmaps, so no frame is decoded on the main thread mid-scroll. The lo window is wider: a fast
- * flick lands on a decoded frame at once. Full: ~36 hi + ~62 lo frames; portrait: ~58 + ~116.
- */
-export const DECODE_BUDGET_BYTES: Readonly<Record<FrameSet, Record<FrameTier, number>>> = {
-  full: { hi: 300 * 1024 * 1024, lo: 128 * 1024 * 1024 },
-  portrait: { hi: 120 * 1024 * 1024, lo: 60 * 1024 * 1024 },
-};
 
 /** Share of each decode window placed ahead of the scroll position (scrolling down is the norm). */
 export const DECODE_AHEAD_SHARE = 0.7;
 
-/** Parallel decodes per tier: lo decodes are quick, so they never queue behind hi ones. */
-export const DECODE_CONCURRENCY: Readonly<Record<FrameTier, number>> = { hi: 3, lo: 2 };
-
 /**
- * A hi frame this many frames from the exact position is shown in preference to any lo frame. In
- * motion a few frames of offset go unnoticed while a soft frame doesn't, so the reach is wider.
- */
-export const HI_REACH: Readonly<Record<FrameSet, { rest: number; moving: number }>> = {
-  full: { rest: 3, moving: 6 },
-  portrait: { rest: 4, moving: 8 },
-};
-
-/**
- * Coarse-to-fine background loading. Each pass requests every `step`th frame of a tier, either
- * of the shot on screen and the next one (`near`, from the frame in view onwards) or of every shot
- * (`all`). Sharp frames around the viewport come first; the lo tier covers the rest of the film
- * in between, so no scroll position is ever far from a frame. The exact frames on screen jump the
- * queue whenever the page is at rest (see the engine's nextFetch).
+ * Coarse-to-fine background loading; passes for a tier the set doesn't have are skipped. Each
+ * pass requests every `step`th frame of a tier, either of the shot on screen and the next one
+ * (`near`, from the frame in view onwards) or of every shot (`all`). Sharp frames around the
+ * viewport come first; the lo tier covers the rest of the film in between, so no scroll position
+ * is ever far from a frame. The exact frames on screen jump the queue whenever the page is at
+ * rest (see the engine's nextFetch).
  */
 export const LOAD_PASSES: readonly { tier: FrameTier; step: number; scope: 'near' | 'all' }[] = [
   { tier: 'lo', step: 4, scope: 'near' },
+  { tier: 'mid', step: 2, scope: 'near' },
   { tier: 'hi', step: 2, scope: 'near' },
   { tier: 'lo', step: 4, scope: 'all' },
+  { tier: 'mid', step: 1, scope: 'near' },
   { tier: 'hi', step: 1, scope: 'near' },
   { tier: 'lo', step: 2, scope: 'all' },
+  { tier: 'mid', step: 2, scope: 'all' },
   { tier: 'hi', step: 2, scope: 'all' },
   { tier: 'lo', step: 1, scope: 'all' },
+  { tier: 'mid', step: 1, scope: 'all' },
   { tier: 'hi', step: 1, scope: 'all' },
 ];
 
@@ -178,7 +204,7 @@ export const CUT_BRIDGES: readonly CutBridge[] = [
 /** #242633 as an rgb triplet for canvas fills. */
 export const BRIDGE_RGB = '36, 38, 51';
 
-export function frameUrl(name: SequenceName, index: number, set: FrameSet, tier: FrameTier): string {
-  const root = `${set === 'portrait' ? 'sequence-portrait' : 'sequence'}${tier === 'lo' ? '-lo' : ''}`;
+/** URL of frame `index` (0-based) of sequence `name` in the tier stored under `root`. */
+export function frameUrl(root: string, name: SequenceName, index: number): string {
   return `/${root}/${name}/frame_${String(index + 1).padStart(4, '0')}.webp`;
 }

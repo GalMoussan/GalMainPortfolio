@@ -2,19 +2,16 @@ import {
   BRIDGE_RGB,
   CUT_BRIDGES,
   DECODE_AHEAD_SHARE,
-  DECODE_BUDGET_BYTES,
-  DECODE_CONCURRENCY,
-  FRAME_SIZES,
-  HI_REACH,
+  FRAME_SETS,
   LOAD_CONCURRENCY,
   LOAD_PASSES,
   PORTRAIT_MAX_ASPECT,
   PRIORITY_LO_STEP,
   PRIORITY_SEQUENCE,
   TIMELINE_END,
+  UHD_MIN_CANVAS_WIDTH,
   frameUrl,
   type FrameSet,
-  type FrameTier,
 } from '@/lib/sequenceConfig';
 import {
   SHOTS,
@@ -28,19 +25,13 @@ import {
 const MAX_DPR = 2;
 /** Decoded frames this far outside their decode window survive (hysteresis against churn). */
 const EVICT_MARGIN = 8;
-/** Decoded quality of a frame. */
-const NONE = 0;
-const LO = 1;
-const HI = 2;
-const TIERS: readonly FrameTier[] = ['lo', 'hi'];
-const QUALITY: Readonly<Record<FrameTier, number>> = { lo: LO, hi: HI };
 
 /** Shot index of each global frame. */
 const SHOT_OF = SHOTS.reduce((map, shot, s) => map.fill(s, shot.offset, shot.offset + shot.frameCount), new Uint8Array(TOTAL_FRAMES));
 
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
-/** `object-fit: cover` for canvas: fill the viewport, crop the overflow evenly. Works for either tier. */
+/** `object-fit: cover` for canvas: fill the viewport, crop the overflow evenly. Works for any tier. */
 function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, w: number, h: number, alpha = 1) {
   const scale = Math.max(w / img.width, h / img.height);
   const dw = img.width * scale;
@@ -50,8 +41,18 @@ function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, w: number, h
   ctx.globalAlpha = 1;
 }
 
+/** The frame set this device loads: chosen once per load; a later rotation or resize cover-fits it. */
+function chooseFrameSet(memoryScale: number): FrameSet {
+  if (window.innerWidth / window.innerHeight < PORTRAIT_MAX_ASPECT) return 'portrait';
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  const lean = memoryScale < 1 || connection?.saveData === true || /(^|-)[23]g$/.test(connection?.effectiveType ?? '');
+  // Device pixels across the canvas: the 16:9 frames cover the viewport, at up to MAX_DPR.
+  const canvasWidth = Math.max(window.innerWidth, (window.innerHeight * 16) / 9) * Math.min(window.devicePixelRatio || 1, MAX_DPR);
+  return canvasWidth > UHD_MIN_CANVAS_WIDTH && !lean ? 'uhd' : 'full';
+}
+
 export interface FilmEngine {
-  /** Draws timeline position `t`. `moving`: still scrolling (at rest, the exact frame's hi version is fetched first). */
+  /** Draws timeline position `t`. `moving`: still scrolling (at rest, the exact frame's sharpest version is fetched first). */
   render(t: number, moving: boolean): void;
   destroy(): void;
 }
@@ -64,50 +65,55 @@ interface FilmEngineOptions {
 }
 
 /**
- * Streams, decodes and draws the film's frames. Two tiers: the light lo tier covers the whole
- * film within seconds and keeps a wide window decoded, so any scroll position, however fast it
- * is reached, has a frame ready; hi frames replace them around the scroll position. Drawing only
- * ever uses decoded bitmaps, so nothing is decoded on the main thread mid-scroll.
+ * Streams, decodes and draws the film's frames along a quality ladder (see FRAME_SETS): the light
+ * bottom rung covers the whole film early and keeps a wide window decoded, so any scroll position,
+ * however fast it is reached, has a frame ready; sharper rungs take over around the scroll position.
+ * Drawing only ever uses decoded bitmaps, so nothing is decoded on the main thread mid-scroll.
+ * A frame's quality is its rung + 1 (0: nothing decoded); each frame holds one bitmap, its best.
  */
 export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onReady }: FilmEngineOptions): FilmEngine | null {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return null;
 
-  // Chosen once per load; a later rotation keeps this set and cover-fits it.
-  const frameSet: FrameSet = window.innerWidth / window.innerHeight < PORTRAIT_MAX_ASPECT ? 'portrait' : 'full';
-  const sizes = FRAME_SIZES[frameSet];
-  const hiReach = HI_REACH[frameSet];
   // Halve the decode budgets on devices that report little memory (Chromium only reports it).
   const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   const memoryScale = deviceMemory !== undefined && deviceMemory <= 4 ? 0.5 : 1;
-  const windows = Object.fromEntries(
-    TIERS.map((tier) => {
-      const frameBytes = sizes[tier].width * sizes[tier].height * 4;
-      const frames = Math.floor((DECODE_BUDGET_BYTES[frameSet][tier] * memoryScale) / frameBytes);
-      const ahead = Math.round(frames * DECODE_AHEAD_SHARE);
-      return [tier, { ahead, behind: frames - ahead }];
-    }),
-  ) as Record<FrameTier, { ahead: number; behind: number }>;
+  const ladder = FRAME_SETS[chooseFrameSet(memoryScale)];
+  const RUNGS = ladder.map((_, r) => r);
+  const TOP = ladder.length;
+  /** Load passes for the rungs this set has, by rung index. */
+  const passes = LOAD_PASSES.flatMap(({ tier, step, scope }) => {
+    const rung = ladder.findIndex((spec) => spec.tier === tier);
+    return rung < 0 ? [] : [{ rung, step, scope }];
+  });
+
+  /**
+   * Decode windows per rung, sized from its budget. Frames always decode at their own size: asking
+   * createImageBitmap to resize as well stalled Chrome's compositor for ~100 ms per frame.
+   */
+  const windows = ladder.map((spec) => {
+    const frames = Math.floor((spec.budget * memoryScale) / (spec.width * spec.height * 4));
+    const ahead = Math.round(frames * DECODE_AHEAD_SHARE);
+    return { ahead, behind: frames - ahead };
+  });
 
   let cancelled = false;
   let raf: number | null = null;
   let lastKey = '';
   let width = 0;
   let height = 0;
-  /** Decode size for hi frames when the canvas shows them smaller than they are; null: native. */
-  let hiDecodeSize: { resizeWidth: number; resizeHeight: number } | null = null;
   let t = 0;
   let moving = false;
   /** The opening is loaded and background streaming has begun. */
   let streaming = false;
 
-  const blobs: Record<FrameTier, (Blob | undefined)[]> = { lo: new Array(TOTAL_FRAMES), hi: new Array(TOTAL_FRAMES) };
-  const requested: Record<FrameTier, Uint8Array> = { lo: new Uint8Array(TOTAL_FRAMES), hi: new Uint8Array(TOTAL_FRAMES) };
+  const blobs = RUNGS.map(() => new Array<Blob | undefined>(TOTAL_FRAMES));
+  const requested = RUNGS.map(() => new Uint8Array(TOTAL_FRAMES));
   /** Decoded frames inside the decode windows; the only thing ever drawn. */
   const bitmaps: (ImageBitmap | undefined)[] = new Array(TOTAL_FRAMES);
   const quality = new Uint8Array(TOTAL_FRAMES);
   const decoding = new Uint8Array(TOTAL_FRAMES);
-  const activeDecodes: Record<FrameTier, number> = { lo: 0, hi: 0 };
+  const activeDecodes = RUNGS.map(() => 0);
 
   /** Global index of the frame in view; the decode windows are placed around it. */
   let center = 0;
@@ -122,37 +128,34 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     return { ...bridge, fromShot: shotByName(bridge.from), toShot, start: toShot.start - bridge.halfWidth };
   });
 
-  const inWindow = (g: number, tier: FrameTier, margin = 0) =>
-    g >= center - windows[tier].behind - margin && g <= center + windows[tier].ahead + margin;
-
-  const drop = (g: number) => {
-    bitmaps[g]?.close();
-    bitmaps[g] = undefined;
-    quality[g] = NONE;
-  };
+  const inWindow = (g: number, rung: number, margin = 0) =>
+    g >= center - windows[rung].behind - margin && g <= center + windows[rung].ahead + margin;
 
   const moveWindow = (g: number) => {
     if (g === center) return;
     center = g;
     for (let i = 0; i < TOTAL_FRAMES; i++) {
-      if (!quality[i]) continue;
-      // Outside the lo window: gone. A hi frame outside the hi window: dropped, and refilled from lo.
-      if (!inWindow(i, 'lo', EVICT_MARGIN) || (quality[i] === HI && !inWindow(i, 'hi', EVICT_MARGIN))) drop(i);
+      // A frame outside its rung's window is dropped; a lower rung refills it if it's still near.
+      if (quality[i] && !inWindow(i, quality[i] - 1, EVICT_MARGIN)) {
+        bitmaps[i]!.close();
+        bitmaps[i] = undefined;
+        quality[i] = 0;
+      }
     }
     pumpDecode();
   };
 
-  /** Frames of at least `min` quality at or below and at or above fractional position `pos` within `shot` (-1 when none). */
-  const bracketFrames = (shot: Shot, pos: number, min: number) => {
+  /** Frames of at least `min` quality at or below and at or above `index` within `shot` (-1 when none). */
+  const bracketFrames = (shot: Shot, index: number, min: number) => {
     let below = -1;
-    for (let i = Math.floor(pos); i >= 0; i--) {
+    for (let i = index; i >= 0; i--) {
       if (quality[shot.offset + i] >= min) {
         below = i;
         break;
       }
     }
     let above = -1;
-    for (let i = Math.ceil(pos); i < shot.frameCount; i++) {
+    for (let i = index; i < shot.frameCount; i++) {
       if (quality[shot.offset + i] >= min) {
         above = i;
         break;
@@ -161,18 +164,22 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     return { below, above };
   };
 
-  /** The closer of a bracket's two frames to `pos` (-1 when neither exists). */
-  const closer = ({ below, above }: { below: number; above: number }, pos: number) =>
-    above < 0 || (below >= 0 && pos - below <= above - pos) ? below : above;
+  /** The closer of a bracket's two frames to `index` (-1 when neither exists). */
+  const closer = ({ below, above }: { below: number; above: number }, index: number) =>
+    above < 0 || (below >= 0 && index - below <= above - index) ? below : above;
 
   /**
-   * Frame to show for `index` within `shot` when only one can be: a hi frame within reach, else the
-   * closest decoded frame of any quality, so a frame still in flight never blanks the canvas.
+   * Frame to show for `index` within `shot`: from the top rung down, the closest frame of that
+   * quality or better within the rung's reach; else the closest decoded frame of any quality, so
+   * a frame still in flight never blanks the canvas.
    */
   const nearestFrame = (shot: Shot, index: number) => {
-    const hi = closer(bracketFrames(shot, index, HI), index);
-    if (hi >= 0 && Math.abs(hi - index) <= (moving ? hiReach.moving : hiReach.rest)) return hi;
-    return closer(bracketFrames(shot, index, LO), index);
+    for (let q = TOP; q > 1; q--) {
+      const reach = ladder[q - 1].reach!;
+      const frame = closer(bracketFrames(shot, index, q), index);
+      if (frame >= 0 && Math.abs(frame - index) <= (moving ? reach.moving : reach.rest)) return frame;
+    }
+    return closer(bracketFrames(shot, index, 1), index);
   };
 
   const draw = () => {
@@ -186,7 +193,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
 
     if (!bridge) {
       // One whole frame at a time, never a blend of two: a cross-fade between frames of a moving
-      // subject reads as a soft double image. The catch-up easing keeps the stepping fine-grained.
+      // subject reads as a soft double image. The glide (see Film) keeps the stepping fine-grained.
       const index = frameIndexAt(shot, p);
       wanted = [shot.offset + index];
       const frame = nearestFrame(shot, index);
@@ -226,12 +233,11 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     if (raf === null) raf = requestAnimationFrame(draw);
   };
 
-  /** Next frame to decode in `tier`: the exact frames first, then outwards from the frame in view. */
-  const nextDecode = (tier: FrameTier) => {
-    const q = QUALITY[tier];
-    const decodable = (g: number) => g >= 0 && g < TOTAL_FRAMES && !decoding[g] && quality[g] < q && blobs[tier][g] !== undefined;
+  /** Next frame to decode on `rung`: the exact frames first, then outwards from the frame in view. */
+  const nextDecode = (rung: number) => {
+    const decodable = (g: number) => g >= 0 && g < TOTAL_FRAMES && !decoding[g] && quality[g] <= rung && blobs[rung][g] !== undefined;
     for (const g of wanted) if (decodable(g)) return g;
-    const { ahead, behind } = windows[tier];
+    const { ahead, behind } = windows[rung];
     for (let k = 0; k <= ahead; k++) {
       if (decodable(center + k)) return center + k;
       const back = center - Math.ceil((k * behind) / ahead);
@@ -240,45 +246,43 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     return -1;
   };
 
-  const decode = (g: number, tier: FrameTier) => {
-    activeDecodes[tier] += 1;
+  const decode = (g: number, rung: number) => {
+    activeDecodes[rung] += 1;
     decoding[g] = 1;
-    const blob = blobs[tier][g]!;
-    const decoded = tier === 'hi' && hiDecodeSize ? createImageBitmap(blob, { ...hiDecodeSize, resizeQuality: 'medium' }) : createImageBitmap(blob);
-    decoded
+    createImageBitmap(blobs[rung][g]!)
       .then(
         (bitmap) => {
-          if (cancelled || !inWindow(g, tier, EVICT_MARGIN) || quality[g] >= QUALITY[tier]) {
+          if (cancelled || !inWindow(g, rung, EVICT_MARGIN) || quality[g] > rung) {
             bitmap.close();
             return;
           }
           bitmaps[g]?.close();
           bitmaps[g] = bitmap;
-          quality[g] = QUALITY[tier];
+          quality[g] = rung + 1;
           // Repaint for the exact frames in view (including a sharper copy of one on screen), or for
           // the first frame of a shot the canvas hasn't shown yet. Never for a merely closer frame:
           // that would make the film creep forward with nobody scrolling.
           if (wanted.includes(g) || (drawnShot !== targetShot && SHOT_OF[g] === targetShot)) scheduleDraw();
         },
-        // Undecodable frame: drop it so it isn't retried; the other tier or a neighbour stands in.
+        // Undecodable frame: drop it so it isn't retried; another rung or a neighbour stands in.
         () => {
-          blobs[tier][g] = undefined;
+          blobs[rung][g] = undefined;
         },
       )
       .finally(() => {
-        activeDecodes[tier] -= 1;
+        activeDecodes[rung] -= 1;
         decoding[g] = 0;
         pumpDecode();
       });
   };
 
   const pumpDecode = () => {
-    // Lo first: it's quick, and guarantees a frame wherever the hi tier hasn't caught up.
-    for (const tier of TIERS) {
-      while (!cancelled && activeDecodes[tier] < DECODE_CONCURRENCY[tier]) {
-        const g = nextDecode(tier);
+    // Bottom rung first: it's quick, and guarantees a frame wherever the sharper ones haven't caught up.
+    for (const r of RUNGS) {
+      while (!cancelled && activeDecodes[r] < ladder[r].decoders) {
+        const g = nextDecode(r);
         if (g < 0) break;
-        decode(g, tier);
+        decode(g, r);
       }
     }
   };
@@ -288,16 +292,12 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     width = rect.width;
     height = rect.height;
     if (!width || !height) return;
-    // Never render more pixels than the hi frames carry: `cover` is CSS px per frame px.
-    const hi = sizes.hi;
-    const cover = Math.max(width / hi.width, height / hi.height);
+    // Never render more pixels than the sharpest frames carry: `cover` is CSS px per frame px.
+    const top = ladder[TOP - 1];
+    const cover = Math.max(width / top.width, height / top.height);
     const scale = Math.max(1, Math.min(window.devicePixelRatio || 1, MAX_DPR, 1 / cover));
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
-    // Hi frames shown well below their size are decoded at the size they're drawn: less memory per
-    // frame and a 1:1 draw.
-    const shown = cover * scale;
-    hiDecodeSize = shown < 0.9 ? { resizeWidth: Math.round(hi.width * shown), resizeHeight: Math.round(hi.height * shown) } : null;
     // Resizing resets the context; restore the CSS-pixel transform and smoothing.
     // Default (bilinear) quality: 'high' is markedly slower per draw on mobile Safari.
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -308,41 +308,41 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(canvas);
 
-  const fetchFrame = (g: number, tier: FrameTier): Promise<void> => {
-    if (requested[tier][g]) return Promise.resolve();
-    requested[tier][g] = 1;
+  const fetchFrame = (g: number, rung: number): Promise<void> => {
+    if (requested[rung][g]) return Promise.resolve();
+    requested[rung][g] = 1;
     const shot = SHOTS[SHOT_OF[g]];
-    return fetch(frameUrl(shot.name, g - shot.offset, frameSet, tier))
+    return fetch(frameUrl(ladder[rung].root, shot.name, g - shot.offset))
       .then((res) => (res.ok ? res.blob() : undefined))
       .then(
         (blob) => {
           if (cancelled || !blob) return;
-          blobs[tier][g] = blob;
-          if (inWindow(g, tier)) pumpDecode();
+          blobs[rung][g] = blob;
+          if (inWindow(g, rung)) pumpDecode();
         },
-        // Network failure: the other tier or a neighbouring frame stands in.
+        // Network failure: another rung or a neighbouring frame stands in.
         () => undefined,
       );
   };
 
   /**
-   * Next download, following LOAD_PASSES. Shots go by urgency (on screen, the ones after it,
+   * Next download, following the load passes. Shots go by urgency (on screen, the ones after it,
    * then the ones before); in the shot on screen, frames ahead come first.
    */
-  const nextFetch = (): [number, FrameTier] | null => {
-    // At rest the exact frames in view jump the queue (lo, then hi), so the screen settles on a sharp
-    // frame. Mid-scroll they change every frame: chasing them would spend the bandwidth on frames
-    // already scrolled past, so the passes below (which start at the frame in view) lead instead.
-    if (!moving) for (const tier of TIERS) for (const g of wanted) if (!requested[tier][g]) return [g, tier];
+  const nextFetch = (): [number, number] | null => {
+    // At rest the exact frames in view jump the queue (every rung, bottom up), so the screen settles
+    // on its sharpest frame. Mid-scroll they change every frame: chasing them would spend the
+    // bandwidth on frames already scrolled past, so the passes (which start at the frame in view) lead.
+    if (!moving) for (const r of RUNGS) for (const g of wanted) if (!requested[r][g]) return [g, r];
     const p = Math.min(TIMELINE_END, Math.max(0, t));
     const current = shotIndexAt(p);
     const order = [...SHOTS.slice(current), ...SHOTS.slice(0, current).reverse()];
-    for (const { tier, step, scope } of LOAD_PASSES) {
+    for (const { rung, step, scope } of passes) {
       for (const shot of scope === 'near' ? order.slice(0, 2) : order) {
         const from = shot === SHOTS[current] ? frameIndexAt(shot, p) : 0;
         for (let k = 0; k < shot.frameCount; k++) {
           const i = (from + k) % shot.frameCount;
-          if (i % step === 0 && !requested[tier][shot.offset + i]) return [shot.offset + i, tier];
+          if (i % step === 0 && !requested[rung][shot.offset + i]) return [shot.offset + i, rung];
         }
       }
     }
@@ -363,8 +363,9 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     }
   };
 
-  // Opening: every PRIORITY_LO_STEP-th lo frame of the first shot plus its first hi frame, decoded,
-  // before the loading screen lifts: the opening scrub works at once and the first frame is sharp.
+  // Opening: every PRIORITY_LO_STEP-th bottom-rung frame of the first shot plus its first frame at
+  // the top rung, decoded, before the loading screen lifts: the opening scrub works at once and the
+  // first frame is as sharp as it gets.
   const priority = shotByName(PRIORITY_SEQUENCE);
   const priorityLo: number[] = [];
   for (let i = 0; i < priority.frameCount; i += PRIORITY_LO_STEP) priorityLo.push(priority.offset + i);
@@ -376,14 +377,15 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
       done += 1;
       if (!cancelled) onProgress(done / total);
     });
-  Promise.all([counted(fetchFrame(first, 'hi')), ...priorityLo.map((g) => counted(fetchFrame(g, 'lo')))]).then(async () => {
+  Promise.all([counted(fetchFrame(first, TOP - 1)), ...priorityLo.map((g) => counted(fetchFrame(g, 0)))]).then(async () => {
     if (cancelled) return;
-    const blob = blobs.hi[first] ?? blobs.lo[first];
+    const rung = blobs[TOP - 1][first] ? TOP - 1 : 0;
+    const blob = blobs[rung][first];
     if (blob && !quality[first]) {
       decoding[first] = 1;
       try {
         bitmaps[first] = await createImageBitmap(blob);
-        quality[first] = blobs.hi[first] ? HI : LO;
+        quality[first] = rung + 1;
       } catch {
         // Undecodable: the loader still lifts and the nearest decoded frame stands in.
       }
@@ -406,7 +408,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
         raf = null;
       }
       draw();
-      // Come to rest: the exact frame's hi version jumps the download queue (see nextFetch).
+      // Come to rest: the exact frame's sharper versions jump the download queue (see nextFetch).
       if (!moving && streaming) pump();
     },
     destroy() {
