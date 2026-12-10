@@ -1,12 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  CATCH_UP_SNAP_PX,
-  SCROLL_CATCH_UP_MS,
-  SCROLL_SNAP_VIEWPORTS,
-  type SequenceName,
-} from '@/lib/sequenceConfig';
+import { CATCH_UP_SNAP_PX, SCROLL_CATCH_UP_MS, SCROLL_SNAP_VIEWPORTS, type Reel } from '@/lib/sequenceConfig';
 import { filmKeyframes, timelineAt, type FilmKeyframe, type FilmMarker } from '@/lib/filmScroll';
 import { createFilmEngine } from './filmEngine';
 import { Timecode } from './Timecode';
@@ -15,11 +10,11 @@ import { Timecode } from './Timecode';
 const SETTLE_MS = 80;
 
 /**
- * The home page film: a pinned full-screen canvas the page content scrolls over natively.
+ * A page's film, playing `reel`: a pinned full-screen canvas the page content scrolls over natively.
  * Text moves with the scroll exactly (compositor scrolling, no script in the way); the canvas
  * follows the scroll position, its pace set by the chapter markers in the content (see filmScroll).
  */
-export function Film({ children }: { children: React.ReactNode }) {
+export function Film({ reel, children }: { reel: Reel; children: React.ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -40,7 +35,7 @@ export function Film({ children }: { children: React.ReactNode }) {
     const stage = stageRef.current;
     const canvas = canvasRef.current;
     if (!root || !stage || !canvas) return;
-    const engine = createFilmEngine(canvas, { onProgress: setLoaded, onReady: () => setReady(true) });
+    const engine = createFilmEngine(canvas, reel, { onProgress: setLoaded, onReady: () => setReady(true) });
     if (!engine) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -94,9 +89,9 @@ export function Film({ children }: { children: React.ReactNode }) {
       const markers = Array.from(root.querySelectorAll<HTMLElement>('[data-film-cut], [data-film-t]'), (el): FilmMarker => {
         const y = el.getBoundingClientRect().top - rootTop;
         const { filmCut, filmT } = el.dataset;
-        return filmCut ? { y, cut: filmCut as SequenceName } : { y, t: Number(filmT) };
+        return filmCut ? { y, cut: filmCut } : { y, t: Number(filmT) };
       });
-      keyframes = filmKeyframes(markers, end, viewport);
+      keyframes = filmKeyframes(markers, end, viewport, reel);
       // A new layout maps the same scroll position to a new place in the film: go there directly.
       target = shown = Math.min(end, Math.max(0, window.scrollY - top));
       show(false);
@@ -114,7 +109,7 @@ export function Film({ children }: { children: React.ReactNode }) {
       window.clearTimeout(settleTimer);
       engine.destroy();
     };
-  }, []);
+  }, [reel]);
 
   return (
     <>
@@ -122,7 +117,7 @@ export function Film({ children }: { children: React.ReactNode }) {
         <div ref={stageRef} aria-hidden="true" className="film-stage">
           <canvas ref={canvasRef} className="film-canvas" />
           <div className="film-scrim-top" />
-          <Timecode subscribe={subscribe} />
+          <Timecode reel={reel} subscribe={subscribe} />
         </div>
         <div className="film-flow">{children}</div>
       </div>

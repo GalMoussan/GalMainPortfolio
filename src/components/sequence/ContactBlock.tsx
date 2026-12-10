@@ -1,21 +1,20 @@
 import Link from 'next/link';
-import { SEQUENCES } from '@/lib/sequenceConfig';
+import type { Reel } from '@/lib/sequenceConfig';
 import { email } from '@/data/social-links';
 import { RevealWords } from './RevealWords';
-
-/** Timeline position of the film's last frame: held while the contact copy arrives. */
-const FILM_DONE = SEQUENCES[SEQUENCES.length - 1].end;
 
 /**
  * The film's closing screen. From md up the copy sits bottom-right over the risen phoenix, mirroring
  * the hero. On phones it would cover the phoenix, so it is a solid section that scrolls in once the
  * shot has finished.
  */
-export function ContactBlock() {
+export function ContactBlock({ reel }: { reel: Reel }) {
+  /** Timeline position of the reel's last frame: held while the contact copy arrives. */
+  const filmDone = reel.sequences[reel.sequences.length - 1].end;
   return (
     <section id="contact" aria-labelledby="contact-heading" className="film-contact">
       {/* The shot finishes as this marker reaches the top of the viewport (see FilmMarker). */}
-      <div data-film-t={FILM_DONE} aria-hidden="true" className="film-contact-done" />
+      <div data-film-t={filmDone} aria-hidden="true" className="film-contact-done" />
       <div aria-hidden="true" className="film-contact-scrim" />
       <div className="reveal relative max-w-[420px] md:[text-shadow:0_1px_24px_rgba(20,21,29,0.55)] lg:max-w-[340px]">
         <p className="eyebrow m-0">Contact</p>

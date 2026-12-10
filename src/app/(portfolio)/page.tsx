@@ -9,7 +9,7 @@ import { ContactBlock } from '@/components/sequence/ContactBlock';
 import { Footer } from '@/components/layout/Footer';
 import { featuredProjects } from '@/data/featured-projects';
 import { otherProjects } from '@/data/other-projects';
-import { RISE_START } from '@/lib/sequenceConfig';
+import { HOME_REEL, RISE_START } from '@/lib/sequenceConfig';
 
 /**
  * The home page is one film in five chapters. The page scrolls natively over the pinned film;
@@ -19,25 +19,25 @@ export default function Home() {
   return (
     <>
       <main>
-        <Film>
+        <Film reel={HOME_REEL}>
           <HeroBlock />
           <div className="film-gap" />
 
-          <ChapterTitle shot="sitting" />
+          <ChapterTitle reel={HOME_REEL} shot="sitting" />
           <AboutCard />
           <div className="film-gap" />
           <ExperienceCard />
           <div className="film-gap" />
 
-          <ChapterTitle shot="zoom" />
+          <ChapterTitle reel={HOME_REEL} shot="zoom" />
           <ProjectListCard id="projects" title="Work" subtitle="Some Things I've Built" projects={featuredProjects} />
           <div className="film-gap" />
 
-          <ChapterTitle shot="explode" />
+          <ChapterTitle reel={HOME_REEL} shot="explode" />
           <StackCard />
           <div className="film-gap" />
 
-          <ChapterTitle shot="fire" />
+          <ChapterTitle reel={HOME_REEL} shot="fire" />
           <ProjectListCard
             id="other-projects"
             title="Other Noteworthy Projects"
@@ -50,7 +50,7 @@ export default function Home() {
           />
           {/* The phoenix rises once the card above has scrolled off, with nothing over it. */}
           <div data-film-t={RISE_START} aria-hidden="true" className="film-rise" />
-          <ContactBlock />
+          <ContactBlock reel={HOME_REEL} />
         </Film>
       </main>
       <div className="bg-[#242633]">

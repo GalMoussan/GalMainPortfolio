@@ -1,18 +1,22 @@
 /**
- * Frame sequences for the home page film.
+ * Frame sequences for the site's films. Each page with a film plays one Reel: its shots, their
+ * places on the timeline, chapter titles and cuts. Everything else here (frame sets, loading,
+ * glide) is shared tuning.
  *
- * Frames live in /public/sequence/<name>/frame_0001.webp … (plus the lo and portrait tiers, see
- * FRAME_SETS), cut from AI-upscaled 4K masters of the 24fps source videos by scripts/sequence/export-frames.sh.
- * Frame counts are the exact number of files in each folder: update them whenever a sequence is
- * re-exported.
+ * A reel's frames live in /public/<frameBase>/<tier root>/<shot>/frame_0001.webp … (the home reel's
+ * frameBase is empty: /public/sequence/<shot>/…; see FRAME_SETS for the tiers), cut from AI-upscaled
+ * 4K masters of the 24fps source videos by scripts/sequence/export-frames.sh. Frame counts are the
+ * exact number of files in each folder: update them whenever a sequence is re-exported.
  *
  * Positions are in timeline units. The page's content decides how much scrolling each
  * unit takes (see src/lib/filmScroll.ts): each cut sits at its chapter title.
  */
+
+/** The home reel's shots. */
 export type SequenceName = 'sunglasses' | 'sitting' | 'zoom' | 'explode' | 'fire';
 
 export interface SequenceDefinition {
-  name: SequenceName;
+  name: string;
   frameCount: number;
   /** Timeline position of the first frame. */
   start: number;
@@ -20,42 +24,11 @@ export interface SequenceDefinition {
   end: number;
 }
 
-export const FRAME_COUNTS: Readonly<Record<SequenceName, number>> = {
-  sunglasses: 190,
-  sitting: 190,
-  zoom: 190,
-  explode: 143,
-  fire: 193,
-};
-
 /**
- * Ordered, contiguous segments from 0. Past the last segment's end the final frame
- * holds until TIMELINE_END, while the contact copy scrolls in over the finished shot.
- */
-export const SEQUENCES: readonly SequenceDefinition[] = [
-  { name: 'sunglasses', frameCount: FRAME_COUNTS.sunglasses, start: 0, end: 0.25 },
-  { name: 'sitting', frameCount: FRAME_COUNTS.sitting, start: 0.25, end: 0.49 },
-  { name: 'zoom', frameCount: FRAME_COUNTS.zoom, start: 0.49, end: 0.75 },
-  { name: 'explode', frameCount: FRAME_COUNTS.explode, start: 0.75, end: 1 },
-  { name: 'fire', frameCount: FRAME_COUNTS.fire, start: 1, end: 1.55 },
-];
-
-export const TIMELINE_END = 1.65;
-
-/**
- * Timeline position where the phoenix starts rising in the `fire` shot. The page places it where
- * the last card has scrolled off, so the reveal plays with nothing over it.
+ * Timeline position where the phoenix starts rising in the home reel's `fire` shot. The page places
+ * it where the last card has scrolled off, so the reveal plays with nothing over it.
  */
 export const RISE_START = 1.3;
-
-/** One chapter per shot: shown by the corner timecode and the chapter titles at each cut. */
-export const CHAPTER_TITLES: Readonly<Record<SequenceName, string>> = {
-  sunglasses: 'Introduction',
-  sitting: 'The builder',
-  zoom: 'The work',
-  explode: 'The machine',
-  fire: "What's next",
-};
 
 /** Frame rate the corner timecode counts in (the frames were cut from 24 fps footage). */
 export const TIMECODE_FPS = 24;
@@ -79,9 +52,6 @@ export const SCROLL_SNAP_VIEWPORTS = 1.5;
  * sits where its chapter title block meets the top of the viewport (title centred on screen).
  */
 export const CUT_SCROLL_HALF = 0.3;
-
-/** Opening shot: streamed (see PRIORITY_LO_STEP) before the loading bar is dismissed. */
-export const PRIORITY_SEQUENCE: SequenceName = 'sunglasses';
 
 /** The loading bar waits for every Nth low-tier frame of the opening shot, plus its first full frame. */
 export const PRIORITY_LO_STEP = 6;
@@ -189,29 +159,67 @@ export const LOAD_PASSES: readonly { tier: FrameTier; step: number; scope: 'near
 ];
 
 export interface CutBridge {
-  from: SequenceName;
-  to: SequenceName;
+  from: string;
+  to: string;
   /** Half the dissolve length, in timeline units, centred on the `to` sequence's start. */
   halfWidth: number;
   /** Peak darkening at the cut's midpoint; 0 is a plain cross-dissolve. */
   maxDarkness: number;
 }
 
-/**
- * Cross-dissolves across the cuts between shots: dip-to-dark for the hard cuts, a short plain
- * dissolve where two shots nearly match (zoom → explode) so the small jump doesn't read as a hitch.
- */
-export const CUT_BRIDGES: readonly CutBridge[] = [
-  { from: 'sunglasses', to: 'sitting', halfWidth: 0.02, maxDarkness: 0.85 },
-  { from: 'sitting', to: 'zoom', halfWidth: 0.012, maxDarkness: 0.6 },
-  { from: 'zoom', to: 'explode', halfWidth: 0.008, maxDarkness: 0 },
-  { from: 'explode', to: 'fire', halfWidth: 0.02, maxDarkness: 0.85 },
-];
-
 /** #242633 as an rgb triplet for canvas fills. */
 export const BRIDGE_RGB = '36, 38, 51';
 
-/** URL of frame `index` (0-based) of sequence `name` in the tier stored under `root`. */
-export function frameUrl(root: string, name: SequenceName, index: number): string {
-  return `/${root}/${name}/frame_${String(index + 1).padStart(4, '0')}.webp`;
+/** One page's film. */
+export interface Reel {
+  /** 'home', 'services', … */
+  id: string;
+  /** URL path under /public holding the reel's tier folders ('' for the home reel). */
+  frameBase: string;
+  /**
+   * Ordered, contiguous segments from 0. Past the last segment's end the final frame holds until
+   * `timelineEnd`, while the closing copy scrolls in over the finished shot.
+   */
+  sequences: readonly SequenceDefinition[];
+  timelineEnd: number;
+  /** One chapter per shot: shown by the corner timecode and the chapter titles at each cut. */
+  chapterTitles: Readonly<Record<string, string>>;
+  /** Opening shot: streamed (see PRIORITY_LO_STEP) before the loading bar is dismissed. */
+  priority: string;
+  /** Cross-dissolves across the cuts between shots. */
+  bridges: readonly CutBridge[];
+}
+
+export const HOME_REEL: Reel = {
+  id: 'home',
+  frameBase: '',
+  sequences: [
+    { name: 'sunglasses', frameCount: 190, start: 0, end: 0.25 },
+    { name: 'sitting', frameCount: 190, start: 0.25, end: 0.49 },
+    { name: 'zoom', frameCount: 190, start: 0.49, end: 0.75 },
+    { name: 'explode', frameCount: 143, start: 0.75, end: 1 },
+    { name: 'fire', frameCount: 193, start: 1, end: 1.55 },
+  ] satisfies (SequenceDefinition & { name: SequenceName })[],
+  timelineEnd: 1.65,
+  chapterTitles: {
+    sunglasses: 'Introduction',
+    sitting: 'The builder',
+    zoom: 'The work',
+    explode: 'The machine',
+    fire: "What's next",
+  } satisfies Record<SequenceName, string>,
+  priority: 'sunglasses' satisfies SequenceName,
+  // Dip-to-dark for the hard cuts, a short plain dissolve where two shots nearly match
+  // (zoom → explode) so the small jump doesn't read as a hitch.
+  bridges: [
+    { from: 'sunglasses', to: 'sitting', halfWidth: 0.02, maxDarkness: 0.85 },
+    { from: 'sitting', to: 'zoom', halfWidth: 0.012, maxDarkness: 0.6 },
+    { from: 'zoom', to: 'explode', halfWidth: 0.008, maxDarkness: 0 },
+    { from: 'explode', to: 'fire', halfWidth: 0.02, maxDarkness: 0.85 },
+  ] satisfies (CutBridge & { from: SequenceName; to: SequenceName })[],
+};
+
+/** URL of frame `index` (0-based) of sequence `name` in the tier stored under `root` of the reel at `base`. */
+export function frameUrl(base: string, root: string, name: string, index: number): string {
+  return `${base ? `/${base}` : ''}/${root}/${name}/frame_${String(index + 1).padStart(4, '0')}.webp`;
 }

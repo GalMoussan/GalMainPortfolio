@@ -1,6 +1,5 @@
 import {
   BRIDGE_RGB,
-  CUT_BRIDGES,
   DECODE_AHEAD_SHARE,
   DECODE_LEAD_MS,
   FRAME_SETS,
@@ -8,20 +7,12 @@ import {
   LOAD_PASSES,
   PORTRAIT_MAX_ASPECT,
   PRIORITY_LO_STEP,
-  PRIORITY_SEQUENCE,
-  TIMELINE_END,
   UHD_MIN_CANVAS_WIDTH,
   frameUrl,
   type FrameSet,
+  type Reel,
 } from '@/lib/sequenceConfig';
-import {
-  SHOTS,
-  TOTAL_FRAMES,
-  frameIndexAt,
-  shotByName,
-  shotIndexAt,
-  type Shot,
-} from '@/lib/sequenceTimeline';
+import { createTimeline, type Shot } from '@/lib/sequenceTimeline';
 import { createFrameDecoder } from './frameDecoder';
 
 const MAX_DPR = 2;
@@ -41,9 +32,6 @@ const SHARPEN_MS = 260;
  * scrolling): its rest-only copy (4K) starts loading and decoding before the glide ends.
  */
 const HEADING_STABLE_MS = 60;
-
-/** Shot index of each global frame. */
-const SHOT_OF = SHOTS.reduce((map, shot, s) => map.fill(s, shot.offset, shot.offset + shot.frameCount), new Uint8Array(TOTAL_FRAMES));
 
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
@@ -91,9 +79,14 @@ interface FilmEngineOptions {
  * on the main thread, mid-scroll or otherwise.
  * A frame's quality is its rung + 1 (0: nothing decoded); each frame holds one bitmap, its best.
  */
-export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onReady }: FilmEngineOptions): FilmEngine | null {
+export function createFilmEngine(canvas: HTMLCanvasElement, reel: Reel, { onProgress, onReady }: FilmEngineOptions): FilmEngine | null {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return null;
+
+  const { shots, totalFrames, shotByName, shotIndexAt, frameIndexAt } = createTimeline(reel);
+  const { timelineEnd } = reel;
+  /** Shot index of each global frame. */
+  const shotOf = shots.reduce((map, shot, s) => map.fill(s, shot.offset, shot.offset + shot.frameCount), new Uint8Array(totalFrames));
 
   // Halve the decode budgets on devices that report little memory (Chromium only reports it).
   const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
@@ -143,12 +136,12 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   let headingSince = 0;
   let early: { g: number; bitmap: ImageBitmap } | null = null;
 
-  const blobs = RUNGS.map(() => new Array<Blob | undefined>(TOTAL_FRAMES));
-  const requested = RUNGS.map(() => new Uint8Array(TOTAL_FRAMES));
+  const blobs = RUNGS.map(() => new Array<Blob | undefined>(totalFrames));
+  const requested = RUNGS.map(() => new Uint8Array(totalFrames));
   /** Decoded frames inside the decode windows; the only thing ever drawn. */
-  const bitmaps: (ImageBitmap | undefined)[] = new Array(TOTAL_FRAMES);
-  const quality = new Uint8Array(TOTAL_FRAMES);
-  const decoding = new Uint8Array(TOTAL_FRAMES);
+  const bitmaps: (ImageBitmap | undefined)[] = new Array(totalFrames);
+  const quality = new Uint8Array(totalFrames);
+  const decoding = new Uint8Array(totalFrames);
   const activeDecodes = RUNGS.map(() => 0);
 
   /** Global index of the frame in view; the decode windows are placed around it. */
@@ -162,7 +155,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   let targetShot = 0;
   let drawnShot = -1;
 
-  const bridges = CUT_BRIDGES.map((bridge) => {
+  const bridges = reel.bridges.map((bridge) => {
     const toShot = shotByName(bridge.to);
     return { ...bridge, fromShot: shotByName(bridge.from), toShot, start: toShot.start - bridge.halfWidth };
   });
@@ -184,7 +177,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
     velocity = dt > 150 || Math.abs(step) > TELEPORT_FRAMES ? 0 : velocity * 0.6 + (step / Math.max(1, dt)) * 0.4;
     center = g;
     centerAt = now;
-    for (let i = 0; i < TOTAL_FRAMES; i++) {
+    for (let i = 0; i < totalFrames; i++) {
       // A frame outside its rung's window is dropped; a lower rung refills it if it's still near.
       if (quality[i] && !inWindow(i, quality[i] - 1, EVICT_MARGIN)) {
         bitmaps[i]!.close();
@@ -235,9 +228,9 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   const draw = () => {
     raf = null;
     if (!width || !height) return;
-    const p = Math.min(TIMELINE_END, Math.max(0, t));
+    const p = Math.min(timelineEnd, Math.max(0, t));
     targetShot = shotIndexAt(p);
-    const shot = SHOTS[targetShot];
+    const shot = shots[targetShot];
     moveWindow(shot.offset + frameIndexAt(shot, p));
     const bridge = bridges.find((b) => p > b.start && p < b.start + 2 * b.halfWidth);
 
@@ -342,7 +335,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   const nextDecode = (rung: number) => {
     // A rung shown only at rest decodes only at rest: mid-scroll its frames would never be drawn.
     if (moving && ladder[rung].reach && ladder[rung].reach!.moving < 0) return -1;
-    const decodable = (g: number) => g >= 0 && g < TOTAL_FRAMES && !decoding[g] && quality[g] <= rung && blobs[rung][g] !== undefined;
+    const decodable = (g: number) => g >= 0 && g < totalFrames && !decoding[g] && quality[g] <= rung && blobs[rung][g] !== undefined;
     const { ahead, behind } = windows[rung];
     // At rest the film isn't heading anywhere, whatever speed it last had.
     const lead = moving ? Math.min(ahead - 1, Math.round(Math.abs(velocity) * DECODE_LEAD_MS)) : 0;
@@ -375,7 +368,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
           // Repaint for the exact frames in view (including a sharper copy of one on screen), or for
           // the first frame of a shot the canvas hasn't shown yet. Never for a merely closer frame:
           // that would make the film creep forward with nobody scrolling.
-          if (wanted.includes(g) || (drawnShot !== targetShot && SHOT_OF[g] === targetShot)) scheduleDraw();
+          if (wanted.includes(g) || (drawnShot !== targetShot && shotOf[g] === targetShot)) scheduleDraw();
         },
         // Undecodable frame: drop it so it isn't retried; another rung or a neighbour stands in.
         () => {
@@ -424,8 +417,8 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   const fetchFrame = (g: number, rung: number): Promise<void> => {
     if (requested[rung][g]) return Promise.resolve();
     requested[rung][g] = 1;
-    const shot = SHOTS[SHOT_OF[g]];
-    return fetch(frameUrl(ladder[rung].root, shot.name, g - shot.offset))
+    const shot = shots[shotOf[g]];
+    return fetch(frameUrl(reel.frameBase, ladder[rung].root, shot.name, g - shot.offset))
       .then((res) => (res.ok ? res.blob() : undefined))
       .then(
         (blob) => {
@@ -446,12 +439,12 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
    * bandwidth on frames already scrolled past.
    */
   const nextFetch = (): [number, number] | null => {
-    const p = Math.min(TIMELINE_END, Math.max(0, t));
+    const p = Math.min(timelineEnd, Math.max(0, t));
     const current = shotIndexAt(p);
-    const order = [...SHOTS.slice(current), ...SHOTS.slice(0, current).reverse()];
+    const order = [...shots.slice(current), ...shots.slice(0, current).reverse()];
     for (const { rung, step, scope } of passes) {
       for (const shot of scope === 'near' ? order.slice(0, 2) : order) {
-        const from = shot === SHOTS[current] ? frameIndexAt(shot, p) : 0;
+        const from = shot === shots[current] ? frameIndexAt(shot, p) : 0;
         for (let k = 0; k < shot.frameCount; k++) {
           const i = (from + k) % shot.frameCount;
           if (i % step === 0 && !requested[rung][shot.offset + i]) return [shot.offset + i, rung];
@@ -485,7 +478,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   // Opening: every PRIORITY_LO_STEP-th bottom-rung frame of the first shot plus its first frame at
   // the top rung, decoded, before the loading screen lifts: the opening scrub works at once and the
   // first frame is as sharp as it gets.
-  const priority = shotByName(PRIORITY_SEQUENCE);
+  const priority = shotByName(reel.priority);
   const priorityLo: number[] = [];
   for (let i = 0; i < priority.frameCount; i += PRIORITY_LO_STEP) priorityLo.push(priority.offset + i);
   const first = priority.offset;
@@ -521,7 +514,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
   /** Global frame the film rests on at timeline position `p` (-1 inside a cut bridge). */
   const restingFrame = (p: number) => {
     if (bridges.some((b) => p > b.start && p < b.start + 2 * b.halfWidth)) return -1;
-    const shot = SHOTS[shotIndexAt(p)];
+    const shot = shots[shotIndexAt(p)];
     return shot.offset + frameIndexAt(shot, p);
   };
 
@@ -571,7 +564,7 @@ export function createFilmEngine(canvas: HTMLCanvasElement, { onProgress, onRead
       }
       draw();
       if (streaming) {
-        const g = restingFrame(Math.min(TIMELINE_END, Math.max(0, restT)));
+        const g = restingFrame(Math.min(timelineEnd, Math.max(0, restT)));
         if (g !== heading) {
           heading = g;
           headingSince = performance.now();

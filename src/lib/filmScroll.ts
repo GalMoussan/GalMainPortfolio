@@ -1,5 +1,5 @@
-import { CUT_BRIDGES, CUT_SCROLL_HALF, TIMELINE_END, type SequenceName } from './sequenceConfig';
-import { shotByName } from './sequenceTimeline';
+import { CUT_SCROLL_HALF, type Reel } from './sequenceConfig';
+import { createTimeline } from './sequenceTimeline';
 
 /** A scroll offset (px from the film's top) and the timeline position it shows. */
 export interface FilmKeyframe {
@@ -12,15 +12,16 @@ export interface FilmKeyframe {
  * top of the viewport, i.e. at scroll offset `y`. A `cut` marker sits at a chapter title block and
  * spreads its shot's dissolve (if any) across CUT_SCROLL_HALF viewports either side.
  */
-export type FilmMarker = { y: number } & ({ cut: SequenceName } | { t: number });
+export type FilmMarker = { y: number } & ({ cut: string } | { t: number });
 
 /**
  * Piecewise-linear scroll → timeline map through the page's markers. The film runs from 0 at the
- * top to TIMELINE_END at `end` (the last scroll offset inside the film); in between, each chapter
- * plays across however much content it holds. Markers out of order are skipped, so the map only
- * ever moves forward.
+ * top to the reel's timelineEnd at `end` (the last scroll offset inside the film); in between, each
+ * chapter plays across however much content it holds. `cut` markers name shots of `reel`. Markers
+ * out of order are skipped, so the map only ever moves forward.
  */
-export function filmKeyframes(markers: readonly FilmMarker[], end: number, viewport: number): FilmKeyframe[] {
+export function filmKeyframes(markers: readonly FilmMarker[], end: number, viewport: number, reel: Reel): FilmKeyframe[] {
+  const { shotByName } = createTimeline(reel);
   const points: FilmKeyframe[] = [{ y: 0, t: 0 }];
   const push = (y: number, t: number) => {
     const prev = points[points.length - 1];
@@ -33,7 +34,7 @@ export function filmKeyframes(markers: readonly FilmMarker[], end: number, viewp
       continue;
     }
     const start = shotByName(marker.cut).start;
-    const bridge = CUT_BRIDGES.find((b) => b.to === marker.cut);
+    const bridge = reel.bridges.find((b) => b.to === marker.cut);
     if (!bridge) {
       push(marker.y, start);
       continue;
@@ -43,7 +44,7 @@ export function filmKeyframes(markers: readonly FilmMarker[], end: number, viewp
     push(marker.y + half, start + bridge.halfWidth);
   }
 
-  push(end, TIMELINE_END);
+  push(end, reel.timelineEnd);
   return points;
 }
 
