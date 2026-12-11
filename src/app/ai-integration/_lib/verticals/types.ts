@@ -4,7 +4,6 @@ export type VerticalConfig = {
   slug: string;                     // "ecommerce" or "default"
   displayName: string;               // "E-commerce"
   hero: {
-    eyebrow: string;                 // small label above the headline
     lead: string;                    // italic line leading into the headline
     headline: string[];              // one entry per line from md up
     subheadline: string;

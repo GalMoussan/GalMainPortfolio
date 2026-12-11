@@ -5,6 +5,8 @@ import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-mo
 import { track } from '@vercel/analytics';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import type { DemoScenario } from '../_lib/verticals/types';
+import { pains } from '../_content/pains';
+import { usePick } from '../_lib/pick';
 
 type BeforeAfterDemoProps = {
   scenarios: DemoScenario[];
@@ -24,6 +26,14 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
   );
 
   const activeScenario = scenarios[activeIndex];
+
+  // A pick in the hero opens the demo on its scenario.
+  const { pick } = usePick();
+  useEffect(() => {
+    const scenario = pains.find((pain) => pain.id === pick)?.scenario;
+    const index = scenarios.findIndex((s) => s.id === scenario);
+    if (index >= 0) setActiveIndex(index);
+  }, [pick, scenarios]);
 
   // First-mount nudge animation
   useEffect(() => {

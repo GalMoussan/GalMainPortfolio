@@ -41,7 +41,6 @@ describe('getVerticalConfig', () => {
     expect(config.displayName).toBeDefined();
 
     // Hero section
-    expect(config.hero.eyebrow).toBeDefined();
     expect(config.hero.lead).toBeDefined();
     expect(config.hero.headline.length).toBeGreaterThan(0);
     expect(config.hero.subheadline).toBeDefined();

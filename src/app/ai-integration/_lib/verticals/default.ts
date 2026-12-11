@@ -5,11 +5,10 @@ export const defaultVertical: VerticalConfig = {
   displayName: 'AI Integration & Development Services',
 
   hero: {
-    eyebrow: 'AI agents · Development · Training',
     lead: 'While your competitors buy Zapier workflows,',
     headline: ['you get an', 'AI workforce.'],
     subheadline:
-      'I build autonomous agent systems for businesses, take on custom development, and teach teams to ship with Claude Code and other coding agents. Enterprise-grade architecture, sized and priced for you.',
+      'I build AI agent systems for businesses, take on custom development, and teach teams to ship with coding agents. Enterprise-grade, sized and priced for you.',
   },
 
   demoScenarios: [

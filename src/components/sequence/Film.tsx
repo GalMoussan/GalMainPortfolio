@@ -1,13 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CATCH_UP_SNAP_PX, SCROLL_CATCH_UP_MS, SCROLL_SNAP_VIEWPORTS, type Reel } from '@/lib/sequenceConfig';
 import { filmKeyframes, timelineAt, type FilmKeyframe, type FilmMarker } from '@/lib/filmScroll';
 import { createFilmEngine } from './filmEngine';
-import { Timecode } from './Timecode';
+import { Timecode, type TimelineSubscribe } from './Timecode';
 
 /** Pause after the film lands before it counts as at rest (its exact sharp frame then loads first). */
 const SETTLE_MS = 80;
+
+const FilmContext = createContext<{ reel: Reel; subscribe: TimelineSubscribe } | null>(null);
+
+/** The film the content scrolls over, and a subscription to its timeline position; null outside a film. */
+export function useFilm() {
+  return useContext(FilmContext);
+}
 
 /**
  * A page's film, playing `reel`: a pinned full-screen canvas the page content scrolls over natively.
@@ -19,16 +26,20 @@ export function Film({ reel, children }: { reel: Reel; children: React.ReactNode
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const listeners = useRef(new Set<(t: number) => void>());
+  /** Timeline position on screen, replayed to new listeners so they start from where the film is. */
+  const lastT = useRef<number | null>(null);
   const [loaded, setLoaded] = useState(0);
   const [ready, setReady] = useState(false);
   const [loaderGone, setLoaderGone] = useState(false);
 
   const subscribe = useCallback((listener: (t: number) => void) => {
     listeners.current.add(listener);
+    if (lastT.current !== null) listener(lastT.current);
     return () => {
       listeners.current.delete(listener);
     };
   }, []);
+  const film = useMemo(() => ({ reel, subscribe }), [reel, subscribe]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -53,6 +64,7 @@ export function Film({ reel, children }: { reel: Reel; children: React.ReactNode
     const show = (moving: boolean) => {
       const t = timelineAt(keyframes, shown);
       engine.render(t, moving, moving ? timelineAt(keyframes, target) : t);
+      lastT.current = t;
       listeners.current.forEach((listener) => listener(t));
     };
 
@@ -113,13 +125,15 @@ export function Film({ reel, children }: { reel: Reel; children: React.ReactNode
 
   return (
     <>
-      <div ref={rootRef} className="film" data-ready={ready ? '' : undefined}>
+      <div ref={rootRef} className="film" data-reel={reel.id} data-ready={ready ? '' : undefined}>
         <div ref={stageRef} aria-hidden="true" className="film-stage">
           <canvas ref={canvasRef} className="film-canvas" />
           <div className="film-scrim-top" />
           <Timecode reel={reel} subscribe={subscribe} />
         </div>
-        <div className="film-flow">{children}</div>
+        <div className="film-flow">
+          <FilmContext.Provider value={film}>{children}</FilmContext.Provider>
+        </div>
       </div>
 
       {!loaderGone && (

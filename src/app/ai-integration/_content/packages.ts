@@ -1,4 +1,5 @@
 import type { VerticalConfig } from '../_lib/verticals/types';
+import type { PainId } from './pains';
 
 export type Package = {
   name: string;
@@ -11,6 +12,8 @@ export type Package = {
   /** Which of the vertical's examples shows what this package builds. */
   example: keyof VerticalConfig['serviceExamples'];
   features: string[];
+  /** The hero pick this package answers: marked "Your fix" once the visitor picks it. */
+  fixes?: PainId;
 };
 
 /** The three fixed-price packages: shown on the page and listed as offers in its structured data. */
@@ -21,11 +24,13 @@ export const packages: Package[] = [
     priceILS: 3500,
     whoFor: 'See what one agent can do.',
     example: 'starter',
+    fixes: 'leads',
     features: ['One agent, one workflow', 'Connects up to 2 of your tools', 'Live in 7 days', '30 days of free tweaks'],
   },
   {
     name: 'Business System',
     priceUSD: 3000,
+    fixes: 'busywork',
     priceILS: 10500,
     popular: true,
     whoFor: 'Three workflows that run themselves.',

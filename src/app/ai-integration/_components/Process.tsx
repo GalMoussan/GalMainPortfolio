@@ -1,5 +1,6 @@
 import { FilmCard } from '@/components/sequence/FilmCard';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { LiveStatus } from './LiveStatus';
 
 const steps = [
   {
@@ -28,8 +29,9 @@ const steps = [
 export function Process() {
   return (
     <FilmCard id="how-it-works" labelledBy="how-it-works-heading" side="left">
-      <SectionHeading id="how-it-works-heading" subtitle="How it works">
-        From call to live
+      <LiveStatus />
+      <SectionHeading id="how-it-works-heading" subtitle="How it works" scribble>
+        Call → coffee → code → live
       </SectionHeading>
       <ol className="m-0 list-none space-y-4 p-0">
         {steps.map((step, i) => (

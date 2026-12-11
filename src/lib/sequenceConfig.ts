@@ -188,6 +188,11 @@ export interface Reel {
   priority: string;
   /** Cross-dissolves across the cuts between shots. */
   bridges: readonly CutBridge[];
+  /**
+   * A time of day for the corner to show instead of the film's timecode: when each shot starts and
+   * when the last one ends, in minutes after midnight. The clock runs evenly through each shot.
+   */
+  clock?: { starts: Readonly<Record<string, number>>; end: number };
 }
 
 export const HOME_REEL: Reel = {
@@ -220,9 +225,9 @@ export const HOME_REEL: Reel = {
 };
 
 /**
- * The services page film: one continuous take from the plan on the glass board to the system
- * running at night. Each clip was generated to start on the frame the previous one ends on, so the
- * cuts are near-matches: a short plain dissolve hides the small jump.
+ * The services page film: one working day in one continuous take, from the plan on the glass board
+ * in the morning to the system running at night. Each clip was generated to start on the frame the
+ * previous one ends on, so the cuts are near-matches: a short plain dissolve hides the small jump.
  */
 export const SERVICES_REEL: Reel = {
   id: 'services',
@@ -236,11 +241,11 @@ export const SERVICES_REEL: Reel = {
   ],
   timelineEnd: 1.08,
   chapterTitles: {
-    plan: 'Introduction',
-    code: 'The offer',
-    spark: 'The work',
-    system: 'How it works',
-    shipped: "Let's build",
+    plan: 'The whiteboard',
+    code: 'Pick your crew',
+    spark: 'Something clicks',
+    system: 'It builds itself',
+    shipped: 'Shipped',
   },
   priority: 'plan',
   bridges: [
@@ -249,7 +254,21 @@ export const SERVICES_REEL: Reel = {
     { from: 'spark', to: 'system', halfWidth: 0.008, maxDarkness: 0 },
     { from: 'system', to: 'shipped', halfWidth: 0.008, maxDarkness: 0 },
   ],
+  clock: {
+    starts: { plan: 9 * 60, code: 10 * 60 + 30, spark: 14 * 60, system: 18 * 60, shipped: 22 * 60 },
+    end: 23 * 60 + 30,
+  },
 };
+
+/**
+ * Moments of the services film the page plays with nothing over it (from, to: timeline positions):
+ * the spark bursting into a network, the system assembling itself, and the day turning to night.
+ */
+export const SERVICES_REVEALS = {
+  spark: [0.48, 0.544],
+  system: [0.65, 0.71],
+  night: [0.84, 0.904],
+} as const;
 
 /** URL of frame `index` (0-based) of sequence `name` in the tier stored under `root` of the reel at `base`. */
 export function frameUrl(base: string, root: string, name: string, index: number): string {

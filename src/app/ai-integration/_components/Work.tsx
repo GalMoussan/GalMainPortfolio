@@ -1,14 +1,16 @@
 import { FilmCard } from '@/components/sequence/FilmCard';
 import { TechList } from '@/components/sequence/TechList';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { LiveStatus } from './LiveStatus';
 import { caseStudies } from '../_content/case-studies';
 
 /** Case studies: what each project solved, what was built and with what. */
 export function Work({ slugs }: { slugs: string[] }) {
   return (
     <FilmCard id="work" labelledBy="work-heading" side="left">
-      <SectionHeading id="work-heading" subtitle="Case studies">
-        Things I&apos;ve built
+      <LiveStatus />
+      <SectionHeading id="work-heading" subtitle="Case studies" scribble>
+        Things that work while I sleep
       </SectionHeading>
       <ol className="m-0 list-none space-y-5 p-0">
         {slugs.map((slug) => {

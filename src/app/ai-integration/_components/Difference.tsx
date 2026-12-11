@@ -1,5 +1,6 @@
 import { FilmCard } from '@/components/sequence/FilmCard';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { LiveStatus } from './LiveStatus';
 import type { DemoScenario } from '../_lib/verticals/types';
 import { BeforeAfterDemo } from './BeforeAfterDemo';
 
@@ -18,8 +19,9 @@ const comparisons = [
 export function Difference({ scenarios }: { scenarios: DemoScenario[] }) {
   return (
     <FilmCard id="difference" labelledBy="difference-heading" side="left" wide>
-      <SectionHeading id="difference-heading" subtitle="The difference">
-        Agents, not zaps
+      <LiveStatus />
+      <SectionHeading id="difference-heading" subtitle="The difference" scribble>
+        Zapier could never
       </SectionHeading>
       <p className="m-0 mb-5 text-[14px] leading-[1.6] text-[var(--linen-dim)]">
         An automation follows the rules you wrote. An agent reads the situation, decides, and tells you why. Drag the

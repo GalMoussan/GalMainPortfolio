@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { track } from '@vercel/analytics';
 import { FilmCard } from '@/components/sequence/FilmCard';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { LiveStatus } from './LiveStatus';
 import { baseFaqs } from '../_content/faqs';
 import type { FAQEntry } from '../_lib/verticals/types';
 
@@ -14,8 +15,9 @@ export function FAQ({ additionalFaqs = [] }: { additionalFaqs?: FAQEntry[] }) {
 
   return (
     <FilmCard id="faq" labelledBy="faq-heading">
-      <SectionHeading id="faq-heading" subtitle="FAQ">
-        Fair questions
+      <LiveStatus />
+      <SectionHeading id="faq-heading" subtitle="FAQ" scribble>
+        Questions people ask at 23:00
       </SectionHeading>
       <ul className="m-0 list-none p-0">
         {faqs.map((faq, i) => {

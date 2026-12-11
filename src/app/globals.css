@@ -468,6 +468,212 @@
     font-size: clamp(28px, 2.6vw, 38px);
   }
 
+  /* Services film: the cards are glass panes in the office Gal keeps working behind. A tint, an edge
+     catching the light and a faint sheen; still no backdrop blur (see .film-card). */
+  .film[data-reel='services'] .film-card {
+    background:
+      linear-gradient(140deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 38%),
+      rgba(30, 32, 44, 0.84);
+    border-color: rgba(243, 236, 225, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 24px 60px rgba(12, 13, 18, 0.35);
+  }
+
+  /* The services hero holds the picker too, so on portrait phones its copy climbs to the top of the
+     screen: the scrim reaches as high (box stops as in .film-hero-scrim: 71.4% is the hero's bottom). */
+  @media (max-width: 767px) {
+    .film[data-reel='services'] .film-hero-scrim {
+      background: linear-gradient(0deg, rgba(20, 21, 29, 0.88) 28.6%, rgba(20, 21, 29, 0.7) 72%, rgba(20, 21, 29, 0) 94%);
+    }
+  }
+
+  /* Live status at the top of a card: what Gal is doing behind it right now. */
+  .film-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--linen-faint);
+  }
+
+  .film-status-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff5f57;
+    box-shadow: 0 0 8px rgba(255, 95, 87, 0.7);
+  }
+
+  .film-status-live {
+    flex: none;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--linen-dim);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .film-status-dot {
+      animation: status-pulse 1.8s ease-in-out infinite;
+    }
+  }
+
+  @keyframes status-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  /* Marker stroke under a heading, drawn in as the heading scrolls into view. */
+  .scribble {
+    display: block;
+    width: min(100%, 220px);
+    height: 14px;
+    margin-top: 8px;
+    overflow: visible;
+    fill: none;
+    stroke: var(--amber);
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .scribble {
+        stroke-dasharray: 1;
+        animation: scribble-draw linear both;
+        animation-timeline: view();
+        animation-range: cover 8vh cover 38vh;
+      }
+    }
+  }
+
+  @keyframes scribble-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* A moment played with nothing over the film: one screen, plus a screen and a half of scrolling
+     across which the film goes from the start marker's position to the end marker's. */
+  .film-reveal {
+    position: relative;
+    height: 250vh;
+    height: 250svh;
+  }
+
+  .film-reveal-start,
+  .film-reveal-end {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .film-reveal-end {
+    top: 150vh;
+    top: 150svh;
+  }
+
+  /* Rides up from the bottom with the reveal, then holds in the corner while the moment plays. */
+  .film-reveal-caption {
+    position: sticky;
+    top: calc(100vh - 150px);
+    top: calc(100svh - 150px);
+    margin: 0;
+    padding: 0 25px;
+    font-size: clamp(30px, 3.4vw, 48px);
+    font-style: italic;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-shadow: 0 1px 24px rgba(20, 21, 29, 0.6);
+  }
+
+  /* Fades out once the reveal is over and it rises with the reveal's end, clear of the logo and clock.
+     Timed on the reveal block (a sticky caption's own view timeline ignores the sticking): with the
+     block 2.5 screens tall, its end crosses 85% → 50% of the screen between 76% and 86% of the way
+     through its cover range. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .film-reveal {
+        view-timeline-name: --film-reveal;
+      }
+
+      .film-reveal-caption {
+        animation: fade-out linear both;
+        animation-timeline: --film-reveal;
+        animation-range: cover 76% cover 86%;
+      }
+    }
+  }
+
+  /* "What's your mess?" chips in the services hero. */
+  .pain-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    border-radius: 999px;
+    border: 1px solid rgba(243, 236, 225, 0.3);
+    background: rgba(12, 16, 22, 0.55);
+    color: var(--linen);
+    padding: 0 1.05rem;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    text-shadow: none;
+    transition: color 0.2s var(--easing), border-color 0.2s var(--easing), background-color 0.2s var(--easing);
+  }
+
+  .pain-chip:hover,
+  .pain-chip:focus-visible {
+    color: var(--amber);
+    border-color: rgba(244, 165, 65, 0.6);
+  }
+
+  .pain-chip.is-picked {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #1c1b20;
+  }
+
+  /* The offer matching the visitor's pick: ringed and badged, outside the layout so nothing moves. */
+  .pick-match {
+    position: relative;
+    border-radius: 6px;
+    outline: 1px solid transparent;
+    outline-offset: 10px;
+    transition: outline-color 0.3s var(--easing);
+  }
+
+  .pick-match[data-matched] {
+    outline-color: rgba(244, 165, 65, 0.75);
+  }
+
+  .pick-badge {
+    position: absolute;
+    top: -10px;
+    right: 10px;
+    z-index: 1;
+    transform: translateY(-50%);
+    border-radius: 999px;
+    background: var(--amber);
+    color: #1c1b20;
+    padding: 3px 9px;
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
   /* The phoenix rises across this stretch with nothing over it. On phones the solid contact
      section only follows once the shot is done, so the stretch is longer. */
   .film-rise {
@@ -502,7 +708,8 @@
 
   @media (min-width: 768px) {
     .film-hero,
-    .chapter-title {
+    .chapter-title,
+    .film-reveal-caption {
       padding-left: 100px;
       padding-right: 100px;
     }
@@ -583,7 +790,8 @@
 
   @media (min-width: 1280px) {
     .film-hero,
-    .chapter-title {
+    .chapter-title,
+    .film-reveal-caption {
       padding-left: 150px;
     }
   }

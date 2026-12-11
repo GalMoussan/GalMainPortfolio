@@ -1,6 +1,8 @@
 'use client';
 
+import { pains } from '../_content/pains';
 import { WHATSAPP_MESSAGES, openBookCall, openWhatsApp } from '../_lib/cta';
+import { usePick } from '../_lib/pick';
 
 interface CtaButtonProps {
   /** Analytics source of the click. */
@@ -14,12 +16,18 @@ interface CtaButtonProps {
   children: React.ReactNode;
 }
 
-/** Call-to-action button, usable from server components. */
+/** Call-to-action button, usable from server components. A pick in the hero rides along in the message. */
 export function CtaButton({ source, intent = 'bookCall', className, children }: CtaButtonProps) {
+  const { pick } = usePick();
+  const note = pains.find((pain) => pain.id === pick)?.note;
   return (
     <button
       type="button"
-      onClick={() => (intent === 'bookCall' ? openBookCall(source) : openWhatsApp(WHATSAPP_MESSAGES[intent], source))}
+      onClick={() => {
+        const message = note ? `${WHATSAPP_MESSAGES[intent]} ${note}` : WHATSAPP_MESSAGES[intent];
+        if (intent === 'bookCall') openBookCall(source, message);
+        else openWhatsApp(message, source);
+      }}
       className={className}
     >
       {children}

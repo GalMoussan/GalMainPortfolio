@@ -15,7 +15,10 @@ src/app/ai-integration/
 ├── layout.tsx                 # Site chrome (Nav with the services links), Footer, Analytics, ScrollDepthTracker
 ├── opengraph-image.tsx        # Dynamic OG image generator (1200x630)
 ├── _components/               # Film cards and blocks
-│   ├── Hero.tsx               # Opening screen over the first shot
+│   ├── Hero.tsx               # Opening screen over the first shot, with the pain picker
+│   ├── PainPicker.tsx         # "What's your mess?" chips that tune the page
+│   ├── PickMatch.tsx          # Rings and badges the offer that fixes the picked pain
+│   ├── LiveStatus.tsx         # "Live" line on each card: what Gal is doing behind it
 │   ├── Packages.tsx           # 3 fixed-price packages (dual currency) (#packages)
 │   ├── Work.tsx               # Case studies (#work)
 │   ├── Difference.tsx         # Agents vs automations: BeforeAfterDemo + comparison (#difference)
@@ -26,10 +29,12 @@ src/app/ai-integration/
 │   ├── AboutGal.tsx           # Who builds it (#about-gal)
 │   ├── FAQ.tsx                # Accordion with analytics tracking (#faq)
 │   ├── FinalCTA.tsx           # Closing screen over the last frame (#contact)
-│   ├── CtaButton.tsx          # Book-a-call / WhatsApp buttons for server components
+│   ├── CtaButton.tsx          # Book-a-call / WhatsApp buttons for server components (carry the pick)
 │   └── __tests__/             # Unit tests (Vitest)
 ├── _lib/
 │   ├── cta.ts                 # WhatsApp number, prefilled messages, Cal.com/WhatsApp CTA handlers
+│   ├── pick.tsx               # The visitor's pick, shared below the hero
+│   ├── status.ts              # Which status line shows at a film position
 │   └── verticals/             # Vertical configuration system
 │       ├── types.ts           # TypeScript definitions
 │       ├── _registry.ts       # Config resolver (getVerticalConfig)
@@ -38,6 +43,8 @@ src/app/ai-integration/
 └── _content/                  # Shared content
     ├── about.ts               # "Modern AI stack, daily." copy (also on the homepage)
     ├── packages.ts            # The packages and their prices (also the JSON-LD offers)
+    ├── pains.ts               # The picker's pains: scenario, note for the message
+    ├── status.ts              # The status lines, beat by beat through the day
     ├── faqs.ts                # Base FAQ entries
     ├── training.ts            # Training offers
     └── case-studies.ts        # Portfolio case studies
@@ -46,11 +53,20 @@ tests/
 └── ai-integration.spec.ts     # E2E tests (Playwright)
 ```
 
-### The film
+### The film: one working day
 
 The frames live in `public/services/` and are exported from Google Flow clips kept beside the repo
 (`GalsPortfolio/services-clips/src/`) by `REEL=services bash scripts/sequence/export-frames.sh`.
-Each card sits on the side of the screen its shot leaves empty (`FilmCard`'s `side`).
+
+- The corner shows the time of day instead of a timecode (`SERVICES_REEL.clock`), and each chapter
+  title is stamped with its time: 09:00 The whiteboard → 22:00 Shipped.
+- Cards are glass panes Gal keeps working behind: each sits on the side its shot leaves empty
+  (`FilmCard`'s `side`) and its live status line says what he is doing right now.
+- Three moments play with nothing over them (`FilmReveal`, positions in `SERVICES_REVEALS`): the
+  spark, the system assembling, night falling.
+- The hero's picker tunes the page: the demo opens on the pain's scenario, its package (or Training)
+  is badged "Your fix", the status lines talk about it, and every book-a-call message carries its note.
+- The last shot has him smiling at his phone; the closing asks the visitor to make it buzz.
 
 ### Key Features
 
@@ -75,7 +91,6 @@ export const realEstateVertical: VerticalConfig = {
   slug: 'real-estate',
   displayName: 'AI for Real Estate',
   hero: {
-    eyebrow: 'Autonomous AI for real estate',
     lead: 'While your competitors hire SDRs,',
     headline: ['you deploy an', 'AI sales team.'],
     subheadline: 'I build autonomous agent systems that qualify leads, schedule showings, and nurture prospects 24/7.',

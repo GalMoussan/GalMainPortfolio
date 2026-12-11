@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { Film } from '@/components/sequence/Film';
 import { ChapterTitle } from '@/components/sequence/ChapterTitle';
-import { SERVICES_REEL } from '@/lib/sequenceConfig';
+import { FilmReveal } from '@/components/sequence/FilmReveal';
+import { SERVICES_REEL, SERVICES_REVEALS } from '@/lib/sequenceConfig';
 import { getVerticalConfig } from '../_lib/verticals/_registry';
 import { packages } from '../_content/packages';
 import { Hero } from '../_components/Hero';
@@ -36,8 +37,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 /**
- * The services page is one film in five chapters, like the home page: after the opening, the offer
- * and its price, then the proof, how it works, and who builds it.
+ * The services page is one working day on film, in five chapters stamped with the time: the hook and
+ * the demo, the price, the proof, how it works, and who builds it. Cards are glass panes Gal keeps
+ * working behind (each card's live status says what he's doing), and three moments play with nothing
+ * over them. The hero's picker tunes the rest of the page to the visitor's problem.
  */
 export default function AIIntegrationPage({ params }: PageProps) {
   const slug = params.vertical?.[0]?.replace(/^for-/, '') ?? 'default';
@@ -83,30 +86,35 @@ export default function AIIntegrationPage({ params }: PageProps) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <main>
         <Film reel={SERVICES_REEL}>
+          {/* 09:00 The whiteboard: the hook, then the demo, tuned to the visitor's pick. */}
           <Hero config={config} />
-          <div className="film-gap" />
-
-          <ChapterTitle reel={SERVICES_REEL} shot="code" />
-          <Packages config={config} />
-          <div className="film-gap" />
-
-          <ChapterTitle reel={SERVICES_REEL} shot="spark" />
-          <Work slugs={config.caseStudySlugs} />
           <div className="film-gap" />
           <Difference scenarios={config.demoScenarios} />
           <div className="film-gap" />
 
-          <ChapterTitle reel={SERVICES_REEL} shot="system" />
-          <Process />
+          {/* 10:30 Pick your crew: the price, its match to the pick marked. */}
+          <ChapterTitle reel={SERVICES_REEL} shot="code" scribble />
+          <Packages config={config} />
           <div className="film-gap" />
+
+          {/* 14:00 Something clicks: the proof, then the spark on its own. */}
+          <ChapterTitle reel={SERVICES_REEL} shot="spark" scribble />
+          <Work slugs={config.caseStudySlugs} />
+          <FilmReveal from={SERVICES_REVEALS.spark[0]} to={SERVICES_REVEALS.spark[1]} caption="It clicks." />
+
+          {/* 18:00 It builds itself: how it works, the system assembling, the other ways to work together. */}
+          <ChapterTitle reel={SERVICES_REEL} shot="system" scribble />
+          <Process />
+          <FilmReveal from={SERVICES_REVEALS.system[0]} to={SERVICES_REVEALS.system[1]} caption="Now watch it build itself." />
           <Training />
           <div className="film-gap" />
           <Development />
           <div className="film-gap" />
 
-          <ChapterTitle reel={SERVICES_REEL} shot="shipped" />
+          {/* 22:00 Shipped: who builds it, night falls, the questions, then the phone. */}
+          <ChapterTitle reel={SERVICES_REEL} shot="shipped" scribble />
           <AboutGal />
-          <div className="film-gap" />
+          <FilmReveal from={SERVICES_REVEALS.night[0]} to={SERVICES_REVEALS.night[1]} caption="Lights out. Still running." />
           <FAQ additionalFaqs={config.faqAdditional} />
           <div className="film-gap" />
           <FinalCTA reel={SERVICES_REEL} />

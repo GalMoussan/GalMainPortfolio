@@ -14,13 +14,13 @@ export function openWhatsApp(message: string, source: string) {
   track('cta_click', { source, method: 'whatsapp' });
 }
 
-/** "Book free call" CTAs: Cal.com when NEXT_PUBLIC_CAL_LINK is set, WhatsApp otherwise. */
-export function openBookCall(source: string) {
+/** "Book free call" CTAs: Cal.com when NEXT_PUBLIC_CAL_LINK is set, WhatsApp with `message` otherwise. */
+export function openBookCall(source: string, message: string) {
   const calLink = process.env.NEXT_PUBLIC_CAL_LINK;
   if (calLink) {
     window.open(calLink, '_blank');
     track('cta_click', { source, method: 'cal.com' });
     return;
   }
-  openWhatsApp(WHATSAPP_MESSAGES.bookCall, source);
+  openWhatsApp(message, source);
 }

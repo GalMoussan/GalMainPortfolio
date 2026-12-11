@@ -1,6 +1,7 @@
 import { FilmCard } from '@/components/sequence/FilmCard';
 import { TechList } from '@/components/sequence/TechList';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { LiveStatus } from './LiveStatus';
 import { CtaButton } from './CtaButton';
 
 const stack = ['TypeScript', 'React', 'Next.js', 'Node.js', 'Prisma', 'PostgreSQL'];
@@ -9,8 +10,9 @@ const stack = ['TypeScript', 'React', 'Next.js', 'Node.js', 'Prisma', 'PostgreSQ
 export function Development() {
   return (
     <FilmCard id="development" labelledBy="development-heading" side="left">
-      <SectionHeading id="development-heading" subtitle="Development">
-        Need it built?
+      <LiveStatus />
+      <SectionHeading id="development-heading" subtitle="Development" scribble>
+        Not an agent problem? Still my problem.
       </SectionHeading>
       <p className="m-0 text-[14px] leading-[1.6] text-[var(--linen-dim)]">
         Websites, web apps, internal tools, integrations, games, any size. A fixed quote after a free call, a build you

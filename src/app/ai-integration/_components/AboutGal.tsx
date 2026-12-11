@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import { FilmCard } from '@/components/sequence/FilmCard';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { LiveStatus } from './LiveStatus';
 import { modernAiStack } from '../_content/about';
 
 const points = [
@@ -23,6 +24,7 @@ const points = [
 export function AboutGal() {
   return (
     <FilmCard id="about-gal" labelledBy="about-gal-heading" side="left">
+      <LiveStatus />
       <div className="flex items-center gap-4">
         <Image
           src="/images/profile.jpeg"
@@ -32,7 +34,7 @@ export function AboutGal() {
           sizes="72px"
           className="h-[72px] w-[72px] shrink-0 rounded-full object-cover grayscale"
         />
-        <SectionHeading id="about-gal-heading" subtitle="About">
+        <SectionHeading id="about-gal-heading" subtitle="Yes, it's just me" scribble>
           One person. No agency.
         </SectionHeading>
       </div>

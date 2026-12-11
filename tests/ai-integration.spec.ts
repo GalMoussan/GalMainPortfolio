@@ -103,4 +103,38 @@ test.describe('AI Integration Landing Page', () => {
     }
     await expect(page.getByRole('button', { name: 'Book free call' })).toBeInViewport();
   });
+
+  test('picking a mess tunes the demo and marks the matching package', async ({ page }) => {
+    await openPage(page);
+    const chip = page.getByRole('button', { name: 'My team copy-pastes all day' });
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+
+    await page.locator('#difference').scrollIntoViewIfNeeded();
+    await expect(page.locator('text=Manual sync hell')).toBeVisible();
+
+    const packages = page.locator('#packages');
+    await packages.scrollIntoViewIfNeeded();
+    await expect(packages.getByText('Your fix')).toHaveCount(1);
+    await expect(packages.locator('[data-matched]')).toContainText('Business System');
+
+    // Tapping it again clears the pick.
+    await chip.scrollIntoViewIfNeeded();
+    await chip.click();
+    await expect(packages.getByText('Your fix')).toHaveCount(0);
+  });
+
+  test('the closing call carries the pick into the message', async ({ page, context }) => {
+    const target = /wa\.me|whatsapp\.com|cal\.com/;
+    await context.route(target, (route) => route.abort());
+    await openPage(page);
+    await page.getByRole('button', { name: 'Leads slip through' }).click();
+
+    const requestPromise = context.waitForEvent('request', (request) => target.test(request.url()));
+    const close = page.getByRole('button', { name: 'Make it buzz →' });
+    await close.scrollIntoViewIfNeeded();
+    await close.click();
+    const url = decodeURIComponent((await requestPromise).url());
+    if (/wa\.me|whatsapp/.test(url)) expect(url).toContain('leads slip through the cracks');
+  });
 });

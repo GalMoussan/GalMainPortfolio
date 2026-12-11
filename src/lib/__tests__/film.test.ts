@@ -22,6 +22,28 @@ describe('timecodeAt', () => {
     expect(home.totalFrames).toBe(906);
     expect(home.timecodeAt(HOME_REEL.timelineEnd)).toEqual({ chapter: '05', title: "What's next", timecode: '00:37:17' });
   });
+
+  describe('with a clock', () => {
+    const services = createTimeline(SERVICES_REEL);
+
+    it('shows the time of day each shot starts at its cut', () => {
+      expect(services.timecodeAt(0)).toEqual({ chapter: '01', title: 'The whiteboard', timecode: '09:00' });
+      expect(services.timecodeAt(0.2)).toEqual({ chapter: '02', title: 'Pick your crew', timecode: '10:30' });
+      expect(services.timecodeAt(0.8).timecode).toBe('22:00');
+    });
+
+    it('runs evenly through a shot towards the next one', () => {
+      // Halfway through `plan`: halfway from 09:00 to 10:30.
+      expect(services.timecodeAt(0.1).timecode).toBe('09:45');
+      // Halfway through `spark`: halfway from 14:00 to 18:00.
+      expect(services.timecodeAt(0.5).timecode).toBe('16:00');
+    });
+
+    it('stops at the end time through the closing hold', () => {
+      expect(services.timecodeAt(1).timecode).toBe('23:30');
+      expect(services.timecodeAt(SERVICES_REEL.timelineEnd).timecode).toBe('23:30');
+    });
+  });
 });
 
 describe('filmKeyframes / timelineAt', () => {
