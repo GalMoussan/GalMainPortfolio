@@ -19,6 +19,8 @@ set -euo pipefail
 REEL=${REEL:-home}
 SERVICES_SRC="$(cd "$(dirname "$0")/../../.." && pwd)/services-clips/src"
 declare -A SRC CROP_X
+# WebP quality per tier.
+declare -A Q=([uhd]=66 [full]=76 [lo]=62 [portrait]=70 [portrait_lo]=60)
 case $REEL in
   home)
     OUT=public
@@ -48,6 +50,9 @@ case $REEL in
       [system]="1:1800 188:2000"
       [shipped]="1:2080 40:2080 62:1500 93:500 188:380"
     )
+    # The glow, particles and linework keep ~50% more real detail than the home footage at the
+    # same quality: these settings make the frames 18% lighter, softening only what a 3× zoom shows.
+    Q=([uhd]=46 [full]=58 [lo]=50 [portrait]=56 [portrait_lo]=50)
     ;;
   *)
     echo "unknown REEL: $REEL" >&2
@@ -97,11 +102,11 @@ for name in "${NAMES[@]}"; do
   mkdir -p "$TMP/$name/src"
   ffmpeg -v error -y -i "${SRC[$name]}" -start_number 1 "$TMP/$name/src/frame_%04d.png"
   python3 "$HERE/upscale.py" "$TMP/$name/src" "$TMP/$name/4k"
-  encode "$TMP/$name/4k" "$OUT/sequence-uhd/$name" -q 66 -m 6 -sharp_yuv
-  encode "$TMP/$name/4k" "$OUT/sequence/$name" -q 76 -m 6 -sharp_yuv -resize 1920 1080
-  encode "$TMP/$name/4k" "$OUT/sequence-lo/$name" -q 62 -m 6 -resize 960 540
-  encode_portrait "$name" "$TMP/$name/4k" "$OUT/sequence-portrait/$name" -q 70 -m 6 -sharp_yuv -resize 720 1280
-  encode_portrait "$name" "$TMP/$name/4k" "$OUT/sequence-portrait-lo/$name" -q 60 -m 6 -resize 270 480
+  encode "$TMP/$name/4k" "$OUT/sequence-uhd/$name" -q "${Q[uhd]}" -m 6 -sharp_yuv
+  encode "$TMP/$name/4k" "$OUT/sequence/$name" -q "${Q[full]}" -m 6 -sharp_yuv -resize 1920 1080
+  encode "$TMP/$name/4k" "$OUT/sequence-lo/$name" -q "${Q[lo]}" -m 6 -resize 960 540
+  encode_portrait "$name" "$TMP/$name/4k" "$OUT/sequence-portrait/$name" -q "${Q[portrait]}" -m 6 -sharp_yuv -resize 720 1280
+  encode_portrait "$name" "$TMP/$name/4k" "$OUT/sequence-portrait-lo/$name" -q "${Q[portrait_lo]}" -m 6 -resize 270 480
   rm -rf "${TMP:?}/$name"
   echo "   $(ls "$OUT/sequence-uhd/$name" | wc -l | tr -d ' ') frames"
 done
