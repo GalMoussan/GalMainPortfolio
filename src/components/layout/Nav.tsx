@@ -1,7 +1,9 @@
 'use client';
 
 import { useMemo } from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { SERVICES_PATH } from '@/lib/site';
 import { Logo } from './Logo';
 import { useActiveSection } from '@/hooks/useActiveSection';
 import { useScrollDirection } from '@/hooks/useScrollDirection';
@@ -20,22 +22,28 @@ const homeLinks: readonly NavLink[] = [
   { name: 'Services', url: '/ai-integration' },
 ];
 
-const resumeLink = (
-  <a
-    href="/resume.pdf"
-    // Dark backing: an outline alone vanishes over the bright video frames.
-    className="btn-chip"
-    target="_blank"
-    rel="noreferrer"
-  >
-    Resume
-  </a>
+// The portfolio has no Hebrew version, so the Hebrew chip names where it leads: the services page.
+const portfolioActions = (
+  <div className="flex items-center gap-2">
+    <Link href={SERVICES_PATH.he} hrefLang="he" lang="he" dir="rtl" className="btn-chip">
+      שירותים בעברית
+    </Link>
+    <a
+      href="/resume.pdf"
+      // Dark backing: an outline alone vanishes over the bright video frames.
+      className="btn-chip"
+      target="_blank"
+      rel="noreferrer"
+    >
+      Resume
+    </a>
+  </div>
 );
 
 interface NavProps {
   /** Capsule links; the home page's by default. */
   links?: readonly NavLink[];
-  /** Chip at the top right; the résumé by default. */
+  /** Chips at the top right; the Hebrew services link and the résumé by default. */
   action?: React.ReactNode;
   /**
    * The page plays a film: the capsule rests at the bottom of the first screen and docks once
@@ -47,7 +55,7 @@ interface NavProps {
 // Section links are plain in-page anchors: the browser jumps straight to the section and the film
 // cuts to its frame. A smooth scroll would fast-forward through hundreds of frames on the way.
 
-export function Nav({ links = homeLinks, action = resumeLink, film }: NavProps) {
+export function Nav({ links = homeLinks, action = portfolioActions, film }: NavProps) {
   const pathname = usePathname();
   const isFilm = film ?? pathname === '/';
   const { scrolledToTop } = useScrollDirection();

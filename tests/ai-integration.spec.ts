@@ -131,6 +131,14 @@ test.describe('AI Integration Landing Page', () => {
     await expect(page).toHaveURL(/\/ai-integration$/);
   });
 
+  test('the home page links Hebrew visitors to the Hebrew services page', async ({ page }) => {
+    await openPage(page, '/');
+    await page.getByRole('link', { name: 'שירותים בעברית' }).click();
+    await expect(page).toHaveURL(/\/he\/ai-integration$/);
+    await page.locator('.film[data-ready]').waitFor();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('אתם מקבלים');
+  });
+
   test('the Hebrew call button writes in Hebrew, with the pick', async ({ page, context }) => {
     const target = /wa\.me|whatsapp\.com/;
     await context.route(target, (route) => route.abort());
