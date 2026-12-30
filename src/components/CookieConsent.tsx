@@ -9,11 +9,17 @@ export function CookieConsent() {
   const [showBanner, setShowBanner] = useState(false);
 
   useEffect(() => {
-    // Check if user has already made a choice
-    const consent = localStorage.getItem(CONSENT_KEY);
-    if (!consent) {
+    if (localStorage.getItem(CONSENT_KEY)) return;
+    // Nothing loads before consent, so the bar can wait for the first scroll: the opening screen
+    // (headline, picker, nav capsule) is never covered.
+    const reveal = () => {
+      if (window.scrollY <= 0) return;
       setShowBanner(true);
-    }
+      window.removeEventListener('scroll', reveal);
+    };
+    reveal();
+    window.addEventListener('scroll', reveal, { passive: true });
+    return () => window.removeEventListener('scroll', reveal);
   }, []);
 
   const handleAccept = () => {
@@ -34,35 +40,31 @@ export function CookieConsent() {
 
   return (
     <div
-      // Compact card in the site's style: under the header on phones (the hero copy and nav
-      // capsule own the bottom), bottom-right on larger screens (hero copy is bottom-left).
-      className="fixed inset-x-3 top-[76px] z-40 rounded-[18px] border border-white/10 bg-[rgba(36,38,51,0.94)] p-4 shadow-[0_18px_50px_rgba(12,13,18,0.45)] md:inset-x-auto md:bottom-6 md:right-[100px] md:top-auto md:w-[340px]"
+      // One slim row: under the header on phones (the nav capsule owns the bottom), bottom centre on
+      // larger screens, where the capsule has docked at the top by the time the bar appears.
+      className="fixed inset-x-3 top-[76px] z-40 flex items-center gap-3 rounded-[14px] border border-white/10 bg-[rgba(36,38,51,0.94)] py-2 pl-4 pr-2 shadow-[0_12px_32px_rgba(12,13,18,0.4)] md:inset-x-auto md:bottom-5 md:left-1/2 md:top-auto md:-translate-x-1/2 md:rounded-full md:whitespace-nowrap"
       role="dialog"
       aria-live="polite"
       aria-label="Cookie consent"
     >
-      <p className="m-0 text-[13px] leading-[1.55] text-[var(--linen-dim)]">
-        This site uses cookies. Privacy-friendly analytics (Vercel Analytics) load only if you accept.{' '}
+      <p className="m-0 flex-1 text-[12px] leading-[1.45] text-[var(--linen-dim)]">
+        Analytics load only if you accept.{' '}
         <Link href="/cookie-policy" className="prose-link">
           Cookie Policy
-        </Link>{' '}
-        ·{' '}
-        <Link href="/privacy-policy" className="prose-link">
-          Privacy Policy
         </Link>
       </p>
 
-      <div className="mt-3 flex justify-end gap-2">
+      <div className="flex shrink-0 gap-1.5">
         <button
           onClick={handleDecline}
-          className="rounded-full border border-[rgba(243,236,225,0.3)] px-4 py-1.5 font-sans text-[12px] font-medium text-[var(--linen-dim)] transition-colors duration-200 hover:border-[rgba(243,236,225,0.6)] hover:text-[var(--linen)]"
+          className="rounded-full border border-[rgba(243,236,225,0.3)] px-3 py-1 font-sans text-[12px] font-medium text-[var(--linen-dim)] transition-colors duration-200 hover:border-[rgba(243,236,225,0.6)] hover:text-[var(--linen)]"
           aria-label="Decline cookies"
         >
           Decline
         </button>
         <button
           onClick={handleAccept}
-          className="rounded-full bg-[var(--amber)] px-4 py-1.5 font-sans text-[12px] font-semibold text-[#1c1b20] transition-shadow duration-300 hover:shadow-[0_0_0_4px_var(--amber-tint)]"
+          className="rounded-full bg-[var(--amber)] px-3 py-1 font-sans text-[12px] font-semibold text-[#1c1b20] transition-shadow duration-300 hover:shadow-[0_0_0_4px_var(--amber-tint)]"
           aria-label="Accept cookies"
         >
           Accept
