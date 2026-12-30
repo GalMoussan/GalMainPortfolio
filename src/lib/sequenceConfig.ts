@@ -90,7 +90,7 @@ export interface TierSpec {
 const MB = 1024 * 1024;
 
 /**
- * Each set's tiers, lowest first. The bottom rung is light: it covers the whole film while the
+ * Each set's tiers, lowest first. The bottom rung is light: it reaches furthest ahead while the
  * others stream in, and stands in mid-flick where nothing sharper is decoded yet. Upper rungs win
  * whenever one is close by: in motion a few frames of offset go unnoticed, a soft frame doesn't.
  * The uhd set's 4K rung only ever shows the film at rest: putting a new 4K frame on screen costs
@@ -137,25 +137,20 @@ export const DECODE_LEAD_MS = 60;
 
 /**
  * Coarse-to-fine background loading; passes for a tier the set doesn't have are skipped. Each
- * pass requests every `step`th frame of a tier, either of the shot on screen and the next one
- * (`near`, from the frame in view onwards) or of every shot (`all`). Sharp frames around the
- * viewport come first; the lo tier covers the rest of the film in between, so no scroll position
- * is ever far from a frame. The exact frames on screen jump the queue whenever the page is at
- * rest (see the engine's nextFetch).
+ * pass requests every `step`th frame of a tier within `ahead` frames of the frame in view in the
+ * direction of travel and `behind` frames the other way, nearest first. A viewport of scrolling
+ * moves the film about 40–75 frames, so sharp frames cover the next screen or so and the lo tier
+ * a few screens. Nothing further loads until the reader approaches it: a visitor who reads only
+ * the opening downloads only the opening. The exact frames on screen jump the queue whenever the
+ * page is at rest (see the engine's pump).
  */
-export const LOAD_PASSES: readonly { tier: FrameTier; step: number; scope: 'near' | 'all' }[] = [
-  { tier: 'lo', step: 4, scope: 'near' },
-  { tier: 'mid', step: 2, scope: 'near' },
-  { tier: 'hi', step: 2, scope: 'near' },
-  { tier: 'lo', step: 4, scope: 'all' },
-  { tier: 'mid', step: 1, scope: 'near' },
-  { tier: 'hi', step: 1, scope: 'near' },
-  { tier: 'lo', step: 2, scope: 'all' },
-  { tier: 'mid', step: 2, scope: 'all' },
-  { tier: 'hi', step: 2, scope: 'all' },
-  { tier: 'lo', step: 1, scope: 'all' },
-  { tier: 'mid', step: 1, scope: 'all' },
-  { tier: 'hi', step: 1, scope: 'all' },
+export const LOAD_PASSES: readonly { tier: FrameTier; step: number; ahead: number; behind: number }[] = [
+  { tier: 'lo', step: 4, ahead: 96, behind: 24 },
+  { tier: 'mid', step: 2, ahead: 48, behind: 16 },
+  { tier: 'hi', step: 2, ahead: 48, behind: 16 },
+  { tier: 'lo', step: 4, ahead: 240, behind: 60 },
+  { tier: 'mid', step: 1, ahead: 48, behind: 16 },
+  { tier: 'hi', step: 1, ahead: 48, behind: 16 },
 ];
 
 export interface CutBridge {

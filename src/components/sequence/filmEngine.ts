@@ -73,8 +73,9 @@ interface FilmEngineOptions {
 
 /**
  * Streams, decodes and draws the film's frames along a quality ladder (see FRAME_SETS): the light
- * bottom rung covers the whole film early and keeps a wide window decoded, so any scroll position,
- * however fast it is reached, has a frame ready; sharper rungs take over around the scroll position.
+ * bottom rung loads furthest ahead of the reader and keeps a wide window decoded, so a fast scroll
+ * has a frame ready; sharper rungs take over around the scroll position. Frames load only as the
+ * reader approaches them (see LOAD_PASSES).
  * Frames decode in Web Workers and drawing only ever uses decoded bitmaps, so nothing is decoded
  * on the main thread, mid-scroll or otherwise.
  * A frame's quality is its rung + 1 (0: nothing decoded); each frame holds one bitmap, its best.
@@ -98,9 +99,9 @@ export function createFilmEngine(canvas: HTMLCanvasElement, reel: Reel, { onProg
    * Load passes for the rungs this set has, by rung index. A rung shown only at rest isn't streamed
    * in the background: its frames load one at a time, for the frame the film settles on.
    */
-  const passes = LOAD_PASSES.flatMap(({ tier, step, scope }) => {
+  const passes = LOAD_PASSES.flatMap(({ tier, step, ahead, behind }) => {
     const rung = ladder.findIndex((spec) => spec.tier === tier);
-    return rung < 0 || (ladder[rung].reach?.moving ?? 0) < 0 ? [] : [{ rung, step, scope }];
+    return rung < 0 || (ladder[rung].reach?.moving ?? 0) < 0 ? [] : [{ rung, step, ahead, behind }];
   });
 
   /**
@@ -433,23 +434,21 @@ export function createFilmEngine(canvas: HTMLCanvasElement, reel: Reel, { onProg
   };
 
   /**
-   * Next background download, following the load passes. Shots go by urgency (on screen, the ones
-   * after it, then the ones before); in the shot on screen, frames ahead come first. The passes
-   * start at the frame in view; mid-scroll, chasing the exact frames instead would spend the
-   * bandwidth on frames already scrolled past.
+   * Next background download, following the load passes: within each pass's reach of the frame in
+   * view, frames in the direction of travel first, nearest first (across cuts: the reach runs on into
+   * the next shot). Mid-scroll, chasing the exact frames instead would spend the bandwidth on frames
+   * already scrolled past. Null once everything in reach is requested.
    */
   const nextFetch = (): [number, number] | null => {
     const p = Math.min(timelineEnd, Math.max(0, t));
-    const current = shotIndexAt(p);
-    const order = [...shots.slice(current), ...shots.slice(0, current).reverse()];
-    for (const { rung, step, scope } of passes) {
-      for (const shot of scope === 'near' ? order.slice(0, 2) : order) {
-        const from = shot === shots[current] ? frameIndexAt(shot, p) : 0;
-        for (let k = 0; k < shot.frameCount; k++) {
-          const i = (from + k) % shot.frameCount;
-          if (i % step === 0 && !requested[rung][shot.offset + i]) return [shot.offset + i, rung];
-        }
-      }
+    const shot = shots[shotIndexAt(p)];
+    const here = shot.offset + frameIndexAt(shot, p);
+    const dir = velocity < 0 ? -1 : 1;
+    for (const { rung, step, ahead, behind } of passes) {
+      // Every `step`th frame of its own shot, so each shot's coarse frames start at its first one.
+      const due = (g: number) => g >= 0 && g < totalFrames && !requested[rung][g] && (g - shots[shotOf[g]].offset) % step === 0;
+      for (let k = 0; k <= ahead; k++) if (due(here + dir * k)) return [here + dir * k, rung];
+      for (let k = 1; k <= behind; k++) if (due(here - dir * k)) return [here - dir * k, rung];
     }
     return null;
   };
@@ -570,12 +569,10 @@ export function createFilmEngine(canvas: HTMLCanvasElement, reel: Reel, { onProg
           headingSince = performance.now();
         }
         prepareHeading();
-      }
-      // Come to rest: the frame in view loads and decodes ahead of everything else (a rung shown
-      // only at rest decodes now).
-      if (!moving && streaming) {
+        // The film moved: frames come into the load passes' reach. At rest the frame in view also
+        // loads and decodes ahead of everything else (a rung shown only at rest decodes now).
         pump();
-        pumpDecode();
+        if (!moving) pumpDecode();
       }
     },
     destroy() {
