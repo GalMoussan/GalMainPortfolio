@@ -4,11 +4,12 @@ import Link from 'next/link';
 export const metadata = {
   title: 'Privacy Policy | Gal Moussan',
   description: 'Privacy policy for galmoussan.com - how we handle your data',
+  alternates: { canonical: '/privacy-policy' },
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPageLayout title="Privacy Policy" lastUpdated="November 26, 2026">
+    <LegalPageLayout title="Privacy Policy" lastUpdated="December 30, 2026">
       <h2>Introduction</h2>
       <p>
         This privacy policy describes how Gal Moussan (&quot;I&quot;, &quot;me&quot;, or &quot;my&quot;) collects, uses, and protects
@@ -27,6 +28,12 @@ export default function PrivacyPolicyPage() {
         When you contact me by email (galmoussan@gmail.com) or through a WhatsApp link on the Site, your contact
         details and the content of your messages are stored in my Gmail or WhatsApp account. This is necessary to
         respond to you.
+      </p>
+
+      <h3>Call Bookings</h3>
+      <p>
+        When you book a call through the Calendly link on the Site, Calendly collects the details you enter (such as
+        your name, email address and anything you write about your business) and shares them with me so we can meet.
       </p>
 
       <h3>Technical Data (Server Logs)</h3>
@@ -115,6 +122,14 @@ export default function PrivacyPolicyPage() {
           </a>
           .
         </li>
+        <li>
+          <strong>Calendly</strong> (scheduling) — stores the details you enter when you book a call. See
+          Calendly&apos;s{' '}
+          <a href="https://calendly.com/privacy" target="_blank" rel="noopener noreferrer">
+            Privacy Notice
+          </a>
+          .
+        </li>
       </ul>
       <p>
         Each service operates under its own privacy policy. I have no control over how they handle your
@@ -124,8 +139,8 @@ export default function PrivacyPolicyPage() {
       <h2>Data Retention</h2>
       <ul>
         <li>
-          <strong>Email and WhatsApp correspondence:</strong> Kept as long as relevant to our communication, unless
-          you request deletion.
+          <strong>Email and WhatsApp correspondence, and call bookings:</strong> Kept as long as relevant to our
+          communication, unless you request deletion.
         </li>
         <li>
           <strong>Server logs:</strong> Retained according to Vercel&apos;s standard log retention policy.

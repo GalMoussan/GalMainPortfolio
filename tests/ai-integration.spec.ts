@@ -60,8 +60,8 @@ test.describe('AI Integration Landing Page', () => {
     await expect(answer).not.toBeVisible();
   });
 
-  test('CTA buttons open correct target', async ({ page, context }) => {
-    const target = /wa\.me|whatsapp\.com|cal\.com/;
+  test('the call button opens the booking page', async ({ page, context }) => {
+    const target = /calendly\.com/;
     // The popup starts blank: catch its first request to the target instead of reading its URL, and
     // stop it there so the test never leaves localhost.
     await context.route(target, (route) => route.abort());
@@ -69,11 +69,7 @@ test.describe('AI Integration Landing Page', () => {
     const requestPromise = context.waitForEvent('request', (request) => target.test(request.url()));
     await page.getByRole('button', { name: 'Book a free 30-min call' }).first().click();
 
-    const url = (await requestPromise).url();
-    if (/wa\.me|whatsapp/.test(url)) {
-      expect(url).toContain('text=');
-      expect(decodeURIComponent(url)).toContain('30-min');
-    }
+    expect((await requestPromise).url()).toContain('calendly.com/galmoussan/30min');
   });
 
   test('navigation links jump to their sections', async ({ page }) => {
@@ -91,7 +87,7 @@ test.describe('AI Integration Landing Page', () => {
     await openPage(page);
     await page.locator('#packages').scrollIntoViewIfNeeded();
     await expect(page.getByText('$1,000', { exact: true })).toBeVisible();
-    await expect(page.getByText('₪3,500 ILS')).toBeVisible();
+    await expect(page.getByText('₪3,500 + VAT')).toBeVisible();
   });
 
   test('phones get the section links and the call button', async ({ page }) => {
@@ -124,17 +120,16 @@ test.describe('AI Integration Landing Page', () => {
     await expect(packages.getByText('Your fix')).toHaveCount(0);
   });
 
-  test('the closing call carries the pick into the message', async ({ page, context }) => {
-    const target = /wa\.me|whatsapp\.com|cal\.com/;
+  test('the closing WhatsApp link carries the pick into the message', async ({ page, context }) => {
+    const target = /wa\.me|whatsapp\.com/;
     await context.route(target, (route) => route.abort());
     await openPage(page);
     await page.getByRole('button', { name: 'Leads slip through' }).click();
 
     const requestPromise = context.waitForEvent('request', (request) => target.test(request.url()));
-    const close = page.getByRole('button', { name: 'Make it buzz →' });
-    await close.scrollIntoViewIfNeeded();
-    await close.click();
-    const url = decodeURIComponent((await requestPromise).url());
-    if (/wa\.me|whatsapp/.test(url)) expect(url).toContain('leads slip through the cracks');
+    const whatsapp = page.getByRole('button', { name: 'WhatsApp me' });
+    await whatsapp.scrollIntoViewIfNeeded();
+    await whatsapp.click();
+    expect(decodeURIComponent((await requestPromise).url())).toContain('leads slip through the cracks');
   });
 });

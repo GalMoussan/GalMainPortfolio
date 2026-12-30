@@ -12,7 +12,7 @@ const points = [
   { title: modernAiStack.title, text: modernAiStack.body },
   {
     title: 'I teach this.',
-    text: "I've taught AI to kids, youth and teams. If I can explain agents to a 13-year-old, I can get your developers shipping with them.",
+    text: "I've taught AI to kids and youth. If I can explain agents to a 13-year-old, I can get your developers shipping with them.",
   },
   {
     title: 'Honest about fit.',

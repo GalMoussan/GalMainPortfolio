@@ -20,7 +20,7 @@ src/app/ai-integration/
 │   ├── PickMatch.tsx          # Rings and badges the offer that fixes the picked pain
 │   ├── LiveStatus.tsx         # "Live" line on each card: what Gal is doing behind it
 │   ├── Packages.tsx           # 3 fixed-price packages (dual currency) (#packages)
-│   ├── Work.tsx               # Case studies (#work)
+│   ├── Work.tsx               # Systems I've built (#work)
 │   ├── Difference.tsx         # Agents vs automations: BeforeAfterDemo + comparison (#difference)
 │   ├── BeforeAfterDemo.tsx    # Interactive slider comparison
 │   ├── Process.tsx            # 4 steps from call to live (#how-it-works)
@@ -32,7 +32,7 @@ src/app/ai-integration/
 │   ├── CtaButton.tsx          # Book-a-call / WhatsApp buttons for server components (carry the pick)
 │   └── __tests__/             # Unit tests (Vitest)
 ├── _lib/
-│   ├── cta.ts                 # WhatsApp number, prefilled messages, Cal.com/WhatsApp CTA handlers
+│   ├── cta.ts                 # Booking link, WhatsApp number, prefilled messages, CTA handlers
 │   ├── pick.tsx               # The visitor's pick, shared below the hero
 │   ├── status.ts              # Which status line shows at a film position
 │   └── verticals/             # Vertical configuration system
@@ -154,18 +154,10 @@ Edit `src/app/sitemap.ts`:
 
 Vertical will be accessible at `/ai-integration/for-real-estate`
 
-## Deploying Environment Variables
+### Booking and WhatsApp CTAs
 
-Set these in Vercel project settings (or `.env.local` for dev):
-
-```bash
-# Optional for Cal.com (v2)
-NEXT_PUBLIC_CAL_LINK=https://cal.com/galmoussan/30min
-```
-
-### WhatsApp CTAs
-
-- The number and the prefilled messages live in `_lib/cta.ts` (`WHATSAPP_NUMBER`, `WHATSAPP_MESSAGES`).
+- "Book a free call" opens the Calendly page in `_lib/cta.ts` (`BOOKING_URL`).
+- WhatsApp is the second option; the number and the prefilled messages live in `_lib/cta.ts` (`WHATSAPP_NUMBER`, `WHATSAPP_MESSAGES`).
 - International format without `+` sign, used in `https://wa.me/{number}?text={message}`.
 
 ## Manual Testing Checklist
@@ -182,9 +174,9 @@ Before deploying to production:
   - [ ] Slider drag works
   - [ ] Hover states work
 - [ ] **CTAs**:
-  - [ ] Hero CTA opens WhatsApp with correct message
-  - [ ] Nav CTA opens WhatsApp
-  - [ ] Final CTA opens WhatsApp
+  - [ ] Hero CTA opens the Calendly booking page
+  - [ ] Nav CTA opens the Calendly booking page
+  - [ ] Final CTA opens Calendly; "WhatsApp me" opens WhatsApp with the pick in the message
   - [ ] Training and Development CTAs open WhatsApp with their own messages
 - [ ] **404 Handling**:
   - [ ] `/ai-integration/for-unknown` returns 404

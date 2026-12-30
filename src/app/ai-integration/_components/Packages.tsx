@@ -7,7 +7,10 @@ import { CtaButton } from './CtaButton';
 import { LiveStatus } from './LiveStatus';
 import { PickMatch } from './PickMatch';
 
-/** The three fixed-price packages, each with its price in dollars and shekels, who it's for and what's in it. */
+/**
+ * The three fixed-price packages, each with its price in dollars and shekels (before VAT), who it's
+ * for and what's in it, then what running the system costs afterwards.
+ */
 export function Packages({ config }: { config: VerticalConfig }) {
   return (
     <FilmCard id="packages" labelledBy="packages-heading" side="left">
@@ -15,7 +18,9 @@ export function Packages({ config }: { config: VerticalConfig }) {
       <SectionHeading id="packages-heading" subtitle="Packages & pricing" scribble>
         Three ways to hire a robot army
       </SectionHeading>
-      <p className="m-0 text-[14px] leading-[1.6] text-[var(--linen-dim)]">Three fixed prices. Pay once, own it forever.</p>
+      <p className="m-0 text-[14px] leading-[1.6] text-[var(--linen-dim)]">
+        Three fixed prices. You own the code, and pay the running costs straight to your providers.
+      </p>
 
       <ol className="m-0 mt-5 list-none p-0">
         {packages.map((pkg) => (
@@ -31,7 +36,7 @@ export function Packages({ config }: { config: VerticalConfig }) {
                     {pkg.from && <span className="text-[13px] italic text-[var(--linen-dim)]">from </span>}$
                     {pkg.priceUSD.toLocaleString('en-US')}
                   </p>
-                  <p className="m-0 mt-1.5 text-[12px] text-[var(--linen-faint)]">₪{pkg.priceILS.toLocaleString('en-US')} ILS</p>
+                  <p className="m-0 mt-1.5 text-[12px] text-[var(--linen-faint)]">₪{pkg.priceILS.toLocaleString('en-US')} + VAT</p>
                 </div>
               </div>
               <p className="display m-0 mt-2 text-[15px] italic text-[var(--linen-dim)]">{pkg.whoFor}</p>
@@ -55,8 +60,13 @@ export function Packages({ config }: { config: VerticalConfig }) {
       </ol>
 
       <div className="border-t border-white/10 pt-5">
-        <p className="m-0 text-[12.5px] leading-[1.6] text-[var(--linen-faint)]">
-          Hosting runs $30–200/month (₪100–700), paid to your cloud provider, not to me. Works with{' '}
+        <p className="eyebrow m-0">Running costs, every month</p>
+        <ul className="m-0 mt-2 list-none p-0 text-[13px] leading-[1.6] text-[var(--linen-dim)]">
+          <li>Hosting: $30–200 (₪100–700), paid to your cloud provider</li>
+          <li>AI usage: usually $50–500 (₪175–1,750), paid to the AI provider, depending on volume</li>
+        </ul>
+        <p className="m-0 mt-2 text-[12.5px] leading-[1.6] text-[var(--linen-faint)]">
+          Paid directly, never through me, and estimated on the free call. Shekel prices are before VAT. Works with{' '}
           {config.tools.map((slug) => tools[slug].name).join(' · ')}.
         </p>
         <CtaButton source="packages" className="btn-link mt-5">
