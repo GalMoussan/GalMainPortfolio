@@ -21,9 +21,6 @@ export function FinalCTA({ reel }: { reel: Reel }) {
         <CtaButton source="final_cta" className="btn-primary">
           Make it buzz →
         </CtaButton>
-        <CtaButton source="final_cta" intent="chat" className="btn-link">
-          WhatsApp me
-        </CtaButton>
         <a href={`mailto:${email}`} className="btn-link">
           Or email me
         </a>

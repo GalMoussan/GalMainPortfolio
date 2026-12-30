@@ -32,7 +32,7 @@ src/app/ai-integration/
 │   ├── CtaButton.tsx          # Book-a-call / WhatsApp buttons for server components (carry the pick)
 │   └── __tests__/             # Unit tests (Vitest)
 ├── _lib/
-│   ├── cta.ts                 # Booking link, WhatsApp number, prefilled messages, CTA handlers
+│   ├── cta.ts                 # WhatsApp number, prefilled messages, CTA handler
 │   ├── pick.tsx               # The visitor's pick, shared below the hero
 │   ├── status.ts              # Which status line shows at a film position
 │   └── verticals/             # Vertical configuration system
@@ -154,10 +154,10 @@ Edit `src/app/sitemap.ts`:
 
 Vertical will be accessible at `/ai-integration/for-real-estate`
 
-### Booking and WhatsApp CTAs
+### WhatsApp CTAs
 
-- "Book a free call" opens the Calendly page in `_lib/cta.ts` (`BOOKING_URL`).
-- WhatsApp is the second option; the number and the prefilled messages live in `_lib/cta.ts` (`WHATSAPP_NUMBER`, `WHATSAPP_MESSAGES`).
+- Every CTA, "Book a free call" included, opens WhatsApp with a prefilled message.
+- The number and the prefilled messages live in `_lib/cta.ts` (`WHATSAPP_NUMBER`, `WHATSAPP_MESSAGES`).
 - International format without `+` sign, used in `https://wa.me/{number}?text={message}`.
 
 ## Manual Testing Checklist
@@ -174,9 +174,9 @@ Before deploying to production:
   - [ ] Slider drag works
   - [ ] Hover states work
 - [ ] **CTAs**:
-  - [ ] Hero CTA opens the Calendly booking page
-  - [ ] Nav CTA opens the Calendly booking page
-  - [ ] Final CTA opens Calendly; "WhatsApp me" opens WhatsApp with the pick in the message
+  - [ ] Hero CTA opens WhatsApp with correct message
+  - [ ] Nav CTA opens WhatsApp
+  - [ ] Final CTA opens WhatsApp with the pick in the message
   - [ ] Training and Development CTAs open WhatsApp with their own messages
 - [ ] **404 Handling**:
   - [ ] `/ai-integration/for-unknown` returns 404

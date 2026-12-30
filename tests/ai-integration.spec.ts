@@ -60,8 +60,8 @@ test.describe('AI Integration Landing Page', () => {
     await expect(answer).not.toBeVisible();
   });
 
-  test('the call button opens the booking page', async ({ page, context }) => {
-    const target = /calendly\.com/;
+  test('the call button opens WhatsApp asking for the free call', async ({ page, context }) => {
+    const target = /wa\.me|whatsapp\.com/;
     // The popup starts blank: catch its first request to the target instead of reading its URL, and
     // stop it there so the test never leaves localhost.
     await context.route(target, (route) => route.abort());
@@ -69,7 +69,7 @@ test.describe('AI Integration Landing Page', () => {
     const requestPromise = context.waitForEvent('request', (request) => target.test(request.url()));
     await page.getByRole('button', { name: 'Book a free 30-min call' }).first().click();
 
-    expect((await requestPromise).url()).toContain('calendly.com/galmoussan/30min');
+    expect(decodeURIComponent((await requestPromise).url())).toContain('book a free 30-min call');
   });
 
   test('navigation links jump to their sections', async ({ page }) => {
@@ -120,16 +120,16 @@ test.describe('AI Integration Landing Page', () => {
     await expect(packages.getByText('Your fix')).toHaveCount(0);
   });
 
-  test('the closing WhatsApp link carries the pick into the message', async ({ page, context }) => {
+  test('the closing call carries the pick into the message', async ({ page, context }) => {
     const target = /wa\.me|whatsapp\.com/;
     await context.route(target, (route) => route.abort());
     await openPage(page);
     await page.getByRole('button', { name: 'Leads slip through' }).click();
 
     const requestPromise = context.waitForEvent('request', (request) => target.test(request.url()));
-    const whatsapp = page.getByRole('button', { name: 'WhatsApp me' });
-    await whatsapp.scrollIntoViewIfNeeded();
-    await whatsapp.click();
+    const close = page.getByRole('button', { name: 'Make it buzz →' });
+    await close.scrollIntoViewIfNeeded();
+    await close.click();
     expect(decodeURIComponent((await requestPromise).url())).toContain('leads slip through the cracks');
   });
 });
