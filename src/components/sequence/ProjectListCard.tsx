@@ -84,7 +84,7 @@ export function ProjectListCard({ id, title, subtitle, projects, headerAction }:
                     </a>
                   )}
                   {project.play && (
-                    // Plain <a>: /onepiece is a static game export, not a Next.js route.
+                    // Plain <a>: /drop-merge is a static game export, not a Next.js route.
                     <a href={project.play} className="btn-chip !px-3.5 !py-1.5 !text-[12px]">
                       Play →
                     </a>

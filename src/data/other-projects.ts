@@ -16,7 +16,7 @@ export const otherProjects: OtherProject[] = [
     description: 'A drop-and-merge puzzle game with a live leaderboard. Playable right on this site.',
     tech: ['Godot', 'GDScript', 'WebAssembly', 'Next.js', 'Upstash Redis'],
     year: 2026,
-    play: '/onepiece',
+    play: '/drop-merge',
   },
   {
     title: 'Snake',

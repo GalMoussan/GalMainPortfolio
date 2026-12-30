@@ -8,11 +8,18 @@ const nextConfig = {
       headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=2592000" }],
     }));
   },
+  // Drop Merge used to live at /onepiece: old links and shares land on its new address.
+  async redirects() {
+    return [
+      { source: "/onepiece", destination: "/drop-merge", permanent: true },
+      { source: "/onepiece/:path*", destination: "/drop-merge/:path*", permanent: true },
+    ];
+  },
   async rewrites() {
     return {
       beforeFiles: [
-        { source: "/onepiece", destination: "/onepiece/index.html" },
-        { source: "/onepiece/", destination: "/onepiece/index.html" },
+        { source: "/drop-merge", destination: "/drop-merge/index.html" },
+        { source: "/drop-merge/", destination: "/drop-merge/index.html" },
         { source: "/mrMiao", destination: "/mrMiao/index.html" },
         { source: "/mrMiao/", destination: "/mrMiao/index.html" },
       ],
