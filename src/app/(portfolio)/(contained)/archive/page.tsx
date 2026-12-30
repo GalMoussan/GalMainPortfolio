@@ -3,7 +3,6 @@ import { featuredProjects } from '@/data/featured-projects';
 import { otherProjects } from '@/data/other-projects';
 import { archivedProjects } from '@/data/archive-projects';
 import { IconExternalLink, IconGitHub } from '@/components/ui/Icons';
-import { PasswordReveal } from '@/components/ui/PasswordReveal';
 
 export const metadata: Metadata = {
   title: 'Archive | Gal Moussan',
@@ -18,7 +17,6 @@ interface ArchiveProject {
   tech: string[];
   github?: string;
   external?: string;
-  livePassword?: string;
 }
 
 // Newest first; Array.prototype.sort is stable, so same-year rows keep their list order.
@@ -106,7 +104,6 @@ export default function ArchivePage() {
                         <IconExternalLink size={18} />
                       </a>
                     )}
-                    {project.livePassword && <PasswordReveal password={project.livePassword} />}
                   </div>
                 </td>
               </tr>

@@ -1,8 +1,8 @@
 import Image from 'next/image';
 import { IconExternalLink, IconGitHub } from '@/components/ui/Icons';
-import { PasswordReveal } from '@/components/ui/PasswordReveal';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { FilmCard } from './FilmCard';
+import { ProjectVideo } from './ProjectVideo';
 
 export interface ListedProject {
   title: string;
@@ -13,8 +13,8 @@ export interface ListedProject {
   image?: string;
   /** Page on this site where the project can be played. */
   play?: string;
-  /** Access password for a gated live demo, revealed on request. */
-  livePassword?: string;
+  /** Short muted clip shown instead of the thumbnail. */
+  video?: { src: string; poster: string };
 }
 
 interface ProjectListCardProps {
@@ -43,15 +43,19 @@ export function ProjectListCard({ id, title, subtitle, projects, headerAction }:
               <span className="display text-[20px] leading-tight text-[var(--linen)]">{project.title}</span>
             </h3>
             <div className="mt-2">
-              {project.image && (
-                <Image
-                  src={project.image}
-                  alt=""
-                  width={112}
-                  height={70}
-                  sizes="112px"
-                  className="float-left mb-2 mr-4 hidden h-[70px] w-[112px] rounded-[10px] border border-white/10 bg-[var(--navy)] object-cover sm:block"
-                />
+              {project.video ? (
+                <ProjectVideo src={project.video.src} poster={project.video.poster} label={`${project.title} gameplay`} />
+              ) : (
+                project.image && (
+                  <Image
+                    src={project.image}
+                    alt=""
+                    width={112}
+                    height={70}
+                    sizes="112px"
+                    className="float-left mb-2 mr-4 hidden h-[70px] w-[112px] rounded-[10px] border border-white/10 bg-[var(--navy)] object-cover sm:block"
+                  />
+                )
               )}
               <p className="m-0 text-[14px] leading-[1.6] text-[var(--linen-dim)]">{project.description}</p>
               <ul className="clear-both m-0 mt-3 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-[12px] text-[rgba(94,231,255,0.78)]">
@@ -59,7 +63,7 @@ export function ProjectListCard({ id, title, subtitle, projects, headerAction }:
                   <li key={t}>{t}</li>
                 ))}
               </ul>
-              {(project.github || project.external || project.play || project.livePassword) && (
+              {(project.github || project.external || project.play) && (
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                   {project.github && (
                     <a
@@ -89,7 +93,6 @@ export function ProjectListCard({ id, title, subtitle, projects, headerAction }:
                       Play →
                     </a>
                   )}
-                  {project.livePassword && <PasswordReveal password={project.livePassword} />}
                 </div>
               )}
             </div>

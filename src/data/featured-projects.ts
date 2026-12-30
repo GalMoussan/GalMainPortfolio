@@ -9,8 +9,8 @@ export interface FeaturedProject {
   /** Only for public repos. */
   github?: string;
   external?: string;
-  /** Access password for a gated live demo, revealed on request next to the project. */
-  livePassword?: string;
+  /** Short muted clip shown on the project instead of a live link. */
+  video?: { src: string; poster: string };
   image: string;
 }
 
@@ -48,9 +48,7 @@ export const featuredProjects: FeaturedProject[] = [
       'A 2D adventure game in the browser: explore, fight monsters, and level up a character through a full progression system.',
     tech: ['TypeScript', 'Phaser', 'Vite', 'Node.js', 'WebSockets'],
     year: 2026,
-    external: 'https://ayalim-game.vercel.app',
-    // Intentionally public: the deployment is password-gated, and visitors get the password here.
-    livePassword: 'Doflamingo12',
+    video: { src: '/videos/ayalim-game.mp4', poster: '/videos/ayalim-game-poster.jpg' },
     image: '/images/ayalim-game.png',
   },
   {
