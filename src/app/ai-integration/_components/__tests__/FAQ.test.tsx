@@ -22,7 +22,7 @@ describe('FAQ', () => {
   it('lists the base questions, then the vertical’s own', () => {
     render(<FAQ additionalFaqs={mockAdditionalFaqs} />);
     const questions = screen.getAllByRole('button').map((button) => button.textContent?.replace(/[+−]$/, ''));
-    expect(questions).toEqual([...baseFaqs.map((faq) => faq.question), 'Question 1?', 'Question 2?']);
+    expect(questions).toEqual([...baseFaqs.en.map((faq) => faq.question), 'Question 1?', 'Question 2?']);
   });
 
   it('keeps every answer closed until its question is clicked', () => {

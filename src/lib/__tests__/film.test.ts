@@ -119,6 +119,7 @@ describe('reels', () => {
       ],
       timelineEnd: 1.2,
       chapterTitles: { desk: 'Services', sunglasses: 'Contact' },
+      chapterLabel: 'Chapter',
       priority: 'desk',
       bridges: [{ from: 'desk', to: 'sunglasses', halfWidth: 0.02, maxDarkness: 0.85 }],
     };

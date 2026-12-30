@@ -1161,3 +1161,33 @@
     transform: none;
   }
 }
+
+/* Hebrew pages (lang="he" dir="rtl"). Latin text keeps Fraunces and Geist; Hebrew falls through to
+   Frank Ruhl Libre and Heebo. Hebrew has no italics and no capitals, so neither the slant nor the
+   wide tracking of the English labels carries over. */
+.he-root {
+  --font-sans: var(--font-geist), var(--font-heebo), system-ui, sans-serif;
+  --font-display: var(--font-fraunces), var(--font-frank-ruhl), Georgia, serif;
+  font-family: var(--font-sans);
+}
+
+html .he-root * {
+  font-style: normal;
+  letter-spacing: normal;
+}
+
+/* The film's layout is physical: each card rides in the part of its shot the subject leaves empty,
+   and the hero, chapter titles, reveal captions and closing copy sit where the footage leaves room.
+   The boxes that place them stay left to right; only the copy inside runs right to left. */
+.he-root :is(.site-chrome-ends, .film-hero, .chapter-title, .film-card-row, .film-reveal, .film-contact) {
+  direction: ltr;
+}
+
+.he-root :is(.film-hero, .chapter-title, .film-card-row, .film-contact) > *,
+.he-root .film-reveal-caption {
+  direction: rtl;
+}
+
+.he-root .film-reveal-caption {
+  width: fit-content;
+}

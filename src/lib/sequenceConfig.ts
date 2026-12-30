@@ -179,6 +179,8 @@ export interface Reel {
   timelineEnd: number;
   /** One chapter per shot: shown by the corner timecode and the chapter titles at each cut. */
   chapterTitles: Readonly<Record<string, string>>;
+  /** Word set before the chapter number in the chapter titles ("Chapter 02"). */
+  chapterLabel: string;
   /** Opening shot: streamed (see PRIORITY_LO_STEP) before the loading bar is dismissed. */
   priority: string;
   /** Cross-dissolves across the cuts between shots. */
@@ -208,6 +210,7 @@ export const HOME_REEL: Reel = {
     explode: 'The machine',
     fire: "What's next",
   } satisfies Record<SequenceName, string>,
+  chapterLabel: 'Chapter',
   priority: 'sunglasses' satisfies SequenceName,
   // Dip-to-dark for the hard cuts, a short plain dissolve where two shots nearly match
   // (zoom → explode) so the small jump doesn't read as a hitch.
@@ -242,6 +245,7 @@ export const SERVICES_REEL: Reel = {
     system: 'It builds itself',
     shipped: 'Shipped',
   },
+  chapterLabel: 'Chapter',
   priority: 'plan',
   bridges: [
     { from: 'plan', to: 'code', halfWidth: 0.008, maxDarkness: 0 },

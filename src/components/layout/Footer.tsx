@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { socialLinks } from '@/data/social-links';
 import { IconGitHub, IconInstagram, IconTwitter, IconLinkedIn, IconCodepen } from '@/components/ui/Icons';
+import { englishFooterLabels, type FooterLabels } from './footerLabels';
 
 const iconMap: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   GitHub: IconGitHub,
@@ -10,7 +11,8 @@ const iconMap: Record<string, React.ComponentType<{ size?: number; className?: s
   Codepen: IconCodepen,
 };
 
-export function Footer() {
+/** Site footer; a translated page passes its own labels (the legal pages themselves are in English). */
+export function Footer({ labels = englishFooterLabels }: { labels?: FooterLabels }) {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -40,24 +42,24 @@ export function Footer() {
           rel="noreferrer"
           className="text-[12px] tracking-[0.02em] text-[var(--linen-faint)] hover:text-[var(--amber)] transition-colors leading-[1]"
         >
-          Built by Gal Moussan
+          {labels.builtBy}
         </a>
 
         <div className="text-[12px] tracking-[0.02em] text-[var(--linen-faint)] leading-[1]">
-          © {currentYear} Gal Moussan. All rights reserved.
+          © {currentYear} {labels.rights}
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-[8px] text-[12px] tracking-[0.02em] text-[var(--linen-faint)]">
           <Link href="/privacy-policy" className="hover:text-[var(--amber)] transition-colors">
-            Privacy Policy
+            {labels.privacy}
           </Link>
           <span>·</span>
           <Link href="/terms" className="hover:text-[var(--amber)] transition-colors">
-            Terms of Use
+            {labels.terms}
           </Link>
           <span>·</span>
           <Link href="/cookie-policy" className="hover:text-[var(--amber)] transition-colors">
-            Cookie Policy
+            {labels.cookies}
           </Link>
         </div>
       </div>

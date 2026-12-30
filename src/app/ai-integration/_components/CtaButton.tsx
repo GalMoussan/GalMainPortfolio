@@ -1,14 +1,16 @@
 'use client';
 
-import { pains } from '../_content/pains';
-import { WHATSAPP_MESSAGES, openWhatsApp } from '../_lib/cta';
+import { painCopy } from '../_content/pains';
+import { ui, type UiCopy } from '../_content/ui';
+import { openWhatsApp } from '../_lib/cta';
+import { useLocale } from '../_lib/locale';
 import { usePick } from '../_lib/pick';
 
 interface CtaButtonProps {
   /** Analytics source of the click. */
   source: string;
-  /** Which prefilled WhatsApp message the button sends. */
-  intent?: keyof typeof WHATSAPP_MESSAGES;
+  /** Which prefilled WhatsApp message the button sends, in the page's language. */
+  intent?: keyof UiCopy['whatsapp'];
   className?: string;
   children: React.ReactNode;
 }
@@ -16,11 +18,13 @@ interface CtaButtonProps {
 /** WhatsApp call-to-action button, usable from server components. A pick in the hero rides along in the message. */
 export function CtaButton({ source, intent = 'bookCall', className, children }: CtaButtonProps) {
   const { pick } = usePick();
-  const note = pains.find((pain) => pain.id === pick)?.note;
+  const locale = useLocale();
+  const message = ui[locale].whatsapp[intent];
+  const note = pick && painCopy[locale][pick].note;
   return (
     <button
       type="button"
-      onClick={() => openWhatsApp(note ? `${WHATSAPP_MESSAGES[intent]} ${note}` : WHATSAPP_MESSAGES[intent], source)}
+      onClick={() => openWhatsApp(note ? `${message} ${note}` : message, source)}
       className={className}
     >
       {children}

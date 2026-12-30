@@ -6,18 +6,22 @@ import { FilmCard } from '@/components/sequence/FilmCard';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { LiveStatus } from './LiveStatus';
 import { baseFaqs } from '../_content/faqs';
+import { ui } from '../_content/ui';
+import { useLocale } from '../_lib/locale';
 import type { FAQEntry } from '../_lib/verticals/types';
 
 /** Questions as an accordion, one answer open at a time; a vertical's own questions follow the base set. */
 export function FAQ({ additionalFaqs = [] }: { additionalFaqs?: FAQEntry[] }) {
-  const faqs = [...baseFaqs, ...additionalFaqs];
+  const locale = useLocale();
+  const t = ui[locale].faq;
+  const faqs = [...baseFaqs[locale], ...additionalFaqs];
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   return (
     <FilmCard id="faq" labelledBy="faq-heading">
       <LiveStatus />
-      <SectionHeading id="faq-heading" subtitle="FAQ" scribble>
-        Questions people ask at 23:00
+      <SectionHeading id="faq-heading" subtitle={t.subtitle} scribble>
+        {t.title}
       </SectionHeading>
       <ul className="m-0 list-none p-0">
         {faqs.map((faq, i) => {
@@ -32,7 +36,7 @@ export function FAQ({ additionalFaqs = [] }: { additionalFaqs?: FAQEntry[] }) {
                   setOpenIndex(open ? null : i);
                   if (!open) track('faq_open', { question: faq.question });
                 }}
-                className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-3 text-left text-[14.5px] leading-[1.45] text-[var(--linen)] transition-colors duration-200 hover:text-[var(--amber)]"
+                className="flex min-h-[44px] w-full items-baseline justify-between gap-4 py-3 text-start text-[14.5px] leading-[1.45] text-[var(--linen)] transition-colors duration-200 hover:text-[var(--amber)]"
               >
                 {faq.question}
                 <span aria-hidden="true" className="shrink-0 text-[var(--amber)]">

@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
 
 describe('getVerticalConfig', () => {
   it('returns default config for "default" slug', () => {
-    const config = getVerticalConfig('default');
+    const config = getVerticalConfig('default', 'en');
     expect(config.slug).toBe('default');
     expect(config.displayName).toBe('AI Integration & Development Services');
     expect(config.hero).toBeDefined();
@@ -19,22 +19,22 @@ describe('getVerticalConfig', () => {
   });
 
   it('throws notFound() for undefined slug', () => {
-    expect(() => getVerticalConfig(undefined as unknown as string)).toThrow('NEXT_NOT_FOUND');
+    expect(() => getVerticalConfig(undefined as unknown as string, 'en')).toThrow('NEXT_NOT_FOUND');
     expect(notFound).toHaveBeenCalled();
   });
 
   it('throws notFound() for empty string', () => {
-    expect(() => getVerticalConfig('')).toThrow('NEXT_NOT_FOUND');
+    expect(() => getVerticalConfig('', 'en')).toThrow('NEXT_NOT_FOUND');
     expect(notFound).toHaveBeenCalled();
   });
 
   it('throws notFound() for unknown vertical slug', () => {
-    expect(() => getVerticalConfig('unknown-vertical')).toThrow('NEXT_NOT_FOUND');
+    expect(() => getVerticalConfig('unknown-vertical', 'en')).toThrow('NEXT_NOT_FOUND');
     expect(notFound).toHaveBeenCalled();
   });
 
   it('config has all required fields', () => {
-    const config = getVerticalConfig('default');
+    const config = getVerticalConfig('default', 'en');
 
     // Top-level required fields
     expect(config.slug).toBeDefined();
@@ -77,7 +77,7 @@ describe('getVerticalConfig', () => {
   });
 
   it('demo scenarios have proper structure', () => {
-    const config = getVerticalConfig('default');
+    const config = getVerticalConfig('default', 'en');
     const scenario = config.demoScenarios[0];
 
     expect(scenario.before.bullets).toBeInstanceOf(Array);

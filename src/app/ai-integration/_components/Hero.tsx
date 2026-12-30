@@ -1,4 +1,6 @@
 import { RevealWords } from '@/components/sequence/RevealWords';
+import type { Locale } from '@/lib/site';
+import { ui } from '../_content/ui';
 import type { VerticalConfig } from '../_lib/verticals/types';
 import { CtaButton } from './CtaButton';
 import { PainPicker } from './PainPicker';
@@ -7,8 +9,9 @@ import { PainPicker } from './PainPicker';
  * Opening screen over the plan on the glass board: like the home hero, bottom-left, rising in once
  * the film is ready, with the "What's your mess?" picker that tunes the rest of the page.
  */
-export function Hero({ config }: { config: VerticalConfig }) {
+export function Hero({ config, locale }: { config: VerticalConfig; locale: Locale }) {
   const { lead, headline, subheadline } = config.hero;
+  const t = ui[locale].hero;
   return (
     <section id="hero" aria-labelledby="hero-heading" className="film-hero">
       <div aria-hidden="true" className="film-hero-scrim" />
@@ -33,10 +36,10 @@ export function Hero({ config }: { config: VerticalConfig }) {
         </div>
         <div className="load-in mt-5 flex flex-wrap items-center gap-6" style={{ '--d': 6 } as React.CSSProperties}>
           <CtaButton source="hero" className="btn-primary">
-            Book a free 30-min call
+            {t.cta}
           </CtaButton>
           <a href="#packages" className="btn-link">
-            See pricing ↓
+            {t.seePricing}
           </a>
         </div>
       </div>

@@ -1,6 +1,8 @@
 'use client';
 
 import type { PainId } from '../_content/pains';
+import { ui } from '../_content/ui';
+import { useLocale } from '../_lib/locale';
 import { usePick } from '../_lib/pick';
 
 /**
@@ -9,10 +11,11 @@ import { usePick } from '../_lib/pick';
  */
 export function PickMatch({ pain, children }: { pain?: PainId; children: React.ReactNode }) {
   const { pick } = usePick();
+  const locale = useLocale();
   const matched = pain !== undefined && pick === pain;
   return (
     <div className="pick-match" data-matched={matched ? '' : undefined}>
-      {matched && <span className="pick-badge">Your fix</span>}
+      {matched && <span className="pick-badge">{ui[locale].pickBadge}</span>}
       {children}
     </div>
   );

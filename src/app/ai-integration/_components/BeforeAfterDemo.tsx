@@ -6,6 +6,8 @@ import { track } from '@vercel/analytics';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import type { DemoScenario } from '../_lib/verticals/types';
 import { pains } from '../_content/pains';
+import { ui } from '../_content/ui';
+import { useLocale } from '../_lib/locale';
 import { usePick } from '../_lib/pick';
 
 type BeforeAfterDemoProps = {
@@ -17,13 +19,17 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
   const [hasInteracted, setHasInteracted] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const prefersReducedMotion = usePrefersReducedMotion();
+  const locale = useLocale();
+  const t = ui[locale].demo;
+  // Right-to-left copy reads from the right edge, so the "after" side grows from there.
+  const rtl = locale === 'he';
 
-  // Motion value for slider position (0-100%)
+  // Slider position (0-100%): how much of the "after" side shows, measured from the reading start edge.
   const sliderPosition = useMotionValue(40);
-  const clipPath = useTransform(
-    sliderPosition,
-    (pos) => `inset(0 ${100 - pos}% 0 0)`
+  const clipPath = useTransform(sliderPosition, (pos) =>
+    rtl ? `inset(0 0 0 ${100 - pos}%)` : `inset(0 ${100 - pos}% 0 0)`
   );
+  const handleLeft = useTransform(sliderPosition, (pos) => `${rtl ? 100 - pos : pos}%`);
 
   const activeScenario = scenarios[activeIndex];
 
@@ -49,19 +55,13 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
     nudge();
   }, [sliderPosition, prefersReducedMotion, hasInteracted]);
 
-  // Keyboard navigation
+  // Keyboard navigation: the arrows move the handle the way they point, in either direction.
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const current = sliderPosition.get();
-      sliderPosition.set(Math.max(0, current - 5));
-      setHasInteracted(true);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      const current = sliderPosition.get();
-      sliderPosition.set(Math.min(100, current + 5));
-      setHasInteracted(true);
-    }
+    const step = e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5 : 0;
+    if (!step) return;
+    e.preventDefault();
+    sliderPosition.set(Math.max(0, Math.min(100, sliderPosition.get() + (rtl ? -step : step))));
+    setHasInteracted(true);
   };
 
   // Handle pointer-based dragging
@@ -69,7 +69,7 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
     if (!containerRef.current) return;
 
     const containerRect = containerRef.current.getBoundingClientRect();
-    const relativeX = e.clientX - containerRect.left;
+    const relativeX = rtl ? containerRect.right - e.clientX : e.clientX - containerRect.left;
     const percentage = Math.max(0, Math.min(100, (relativeX / containerRect.width) * 100));
 
     sliderPosition.set(percentage);
@@ -97,7 +97,7 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
       {/* Top strip */}
       <div className="flex items-center justify-between px-6 py-3 border-b border-[rgba(243,236,225,0.1)]">
         <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--linen-faint)]">
-          Illustrative example
+          {t.illustrative}
         </span>
         <div className="flex items-center gap-2">
           <div className="w-2 h-2 rounded-full bg-[var(--amber)] animate-pulse" />
@@ -139,7 +139,7 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
             className="absolute inset-0"
           >
             {/* Before side - always visible, full width */}
-            <BeforeSide scenario={activeScenario} />
+            <BeforeSide scenario={activeScenario} tag={t.beforeTag} />
 
             {/* After side - clipped by slider position */}
             <motion.div
@@ -148,6 +148,7 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
             >
               <AfterSide
                 scenario={activeScenario}
+                tag={t.afterTag}
                 prefersReducedMotion={prefersReducedMotion}
               />
             </motion.div>
@@ -157,9 +158,7 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
         {/* Draggable handle */}
         <motion.div
           onPointerDown={handlePointerDown}
-          style={{
-            left: useTransform(sliderPosition, (pos) => `${pos}%`),
-          }}
+          style={{ left: handleLeft }}
           className="absolute top-0 bottom-0 z-20 cursor-ew-resize touch-none"
           tabIndex={0}
           onKeyDown={handleKeyDown}
@@ -167,7 +166,7 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={sliderPosition.get()}
-          aria-label="Adjust comparison slider"
+          aria-label={t.sliderLabel}
         >
           {/* Handle bar */}
           <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-px bg-[var(--linen)]" />
@@ -189,7 +188,7 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
           className="px-6 py-3 border-t border-[rgba(243,236,225,0.1)] text-center"
         >
           <p className="text-[12px] tracking-[0.04em] text-[var(--linen-faint)]">
-            ← Drag to compare →
+            {t.hint}
           </p>
         </motion.div>
       )}
@@ -197,13 +196,13 @@ export function BeforeAfterDemo({ scenarios }: BeforeAfterDemoProps) {
   );
 }
 
-function BeforeSide({ scenario }: { scenario: DemoScenario }) {
+function BeforeSide({ scenario, tag }: { scenario: DemoScenario; tag: string }) {
   return (
     <div className="h-full px-6 pb-6 pt-12 md:px-8 md:pb-8 bg-[#16171f] relative">
       {/* Copy overlay */}
       <div className="absolute top-4 left-6 md:left-8">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--linen-faint)]">
-          Manual · Slow · Errors
+          {tag}
         </p>
       </div>
 
@@ -239,9 +238,11 @@ function BeforeSide({ scenario }: { scenario: DemoScenario }) {
 
 function AfterSide({
   scenario,
+  tag,
   prefersReducedMotion,
 }: {
   scenario: DemoScenario;
+  tag: string;
   prefersReducedMotion: boolean;
 }) {
   const [counter, setCounter] = useState(0);
@@ -284,7 +285,7 @@ function AfterSide({
       {/* Copy overlay: the technical side keeps a terminal voice */}
       <div className="absolute top-4 right-6 md:right-8">
         <p className="text-[11px] font-mono text-[var(--green)]">
-          Autonomous · 24/7 · Logged
+          {tag}
         </p>
       </div>
 
@@ -334,9 +335,10 @@ function WorkflowDiagram({
   steps: string[];
   prefersReducedMotion: boolean;
 }) {
-  // Extract step names from bullets (e.g., "Intake → Classify → Score" becomes ["Intake", "Classify", "Score"])
+  // Extract step names from bullets (e.g., "Intake → Classify → Score" becomes ["Intake", "Classify", "Score"]);
+  // right-to-left copy joins its steps with ←.
   const stepNames = steps[0]
-    ?.split('→')
+    ?.split(/[→←]/)
     .map((s) => s.trim())
     .filter(Boolean) || [];
 
@@ -351,9 +353,9 @@ function WorkflowDiagram({
             <span className="text-[11px] text-[var(--green)] font-mono">{step}</span>
           </div>
 
-          {/* Arrow with animated dot */}
+          {/* Arrow with animated dot, pointing along the reading direction */}
           {i < stepNames.length - 1 && (
-            <div className="flex-shrink-0 relative">
+            <div className="flex-shrink-0 relative rtl:-scale-x-100">
               <svg width="24" height="12" viewBox="0 0 24 12" fill="none">
                 <path
                   d="M0 6h20M16 2l4 4-4 4"

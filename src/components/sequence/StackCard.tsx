@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { caseStudies } from '@/app/ai-integration/_content/case-studies';
+import { caseStudies, caseStudyCopy } from '@/app/ai-integration/_content/case-studies';
 import { modernAiStack } from '@/app/ai-integration/_content/about';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { FilmCard } from './FilmCard';
@@ -32,7 +32,7 @@ export function StackCard() {
         {layers.map(({ label, study }, i) => (
           <StackLayer key={label} order={i} label={label}>
             <h3 className="display m-0 mt-1 text-[18px] leading-tight">{study.title}</h3>
-            <p className="m-0 mt-1 text-[13px] leading-[1.55] text-[var(--linen-dim)]">{study.solution}</p>
+            <p className="m-0 mt-1 text-[13px] leading-[1.55] text-[var(--linen-dim)]">{caseStudyCopy.en[study.slug].solution}</p>
             <TechList items={study.tech} />
           </StackLayer>
         ))}

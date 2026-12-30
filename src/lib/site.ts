@@ -1,3 +1,9 @@
+/** Languages the services page is published in; the rest of the site is English. */
+export type Locale = 'en' | 'he';
+
+/** The services page's address in each language. */
+export const SERVICES_PATH: Record<Locale, string> = { en: '/ai-integration', he: '/he/ai-integration' };
+
 /** The site's canonical origin: the bare domain redirects here. */
 export const SITE_URL = 'https://www.galmoussan.com';
 

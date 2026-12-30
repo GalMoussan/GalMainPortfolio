@@ -34,10 +34,12 @@ describe('statusAt', () => {
     expect(statusAt(timeline, beats, 0.85, null)).toBe('');
   });
 
-  it('has a line for every moment of the services film', () => {
-    for (let p = 0; p <= SERVICES_REEL.timelineEnd; p += 0.01) {
-      expect(statusAt(timeline, statusBeats, p, null), `at ${p.toFixed(2)}`).not.toBe('');
+  it('has a line for every moment of the services film, in every language', () => {
+    for (const [locale, localeBeats] of Object.entries(statusBeats)) {
+      for (let p = 0; p <= SERVICES_REEL.timelineEnd; p += 0.01) {
+        expect(statusAt(timeline, localeBeats, p, null), `${locale} at ${p.toFixed(2)}`).not.toBe('');
+      }
+      for (const beat of localeBeats) expect(() => timeline.shotByName(beat.shot)).not.toThrow();
     }
-    for (const beat of statusBeats) expect(() => timeline.shotByName(beat.shot)).not.toThrow();
   });
 });

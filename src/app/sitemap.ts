@@ -1,5 +1,5 @@
 import { MetadataRoute } from 'next';
-import { SITE_URL } from '@/lib/site';
+import { SERVICES_PATH, SITE_URL } from '@/lib/site';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = SITE_URL;
@@ -35,12 +35,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.6,
     },
-    {
-      url: `${baseUrl}/ai-integration`,
+    ...(['en', 'he'] as const).map((locale) => ({
+      url: `${baseUrl}${SERVICES_PATH[locale]}`,
       lastModified: new Date(),
-      changeFrequency: 'weekly',
+      changeFrequency: 'weekly' as const,
       priority: 0.9,
-    },
+      alternates: {
+        languages: { en: `${baseUrl}${SERVICES_PATH.en}`, he: `${baseUrl}${SERVICES_PATH.he}` },
+      },
+    })),
     // Future vertical variations would be added here
     // e.g., /ai-integration/for-real-estate
   ];

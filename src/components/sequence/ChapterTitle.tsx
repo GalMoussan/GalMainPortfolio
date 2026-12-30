@@ -12,7 +12,7 @@ import { Scribble } from './Scribble';
 export function ChapterTitle({ reel, shot, scribble = false }: { reel: Reel; shot: string; scribble?: boolean }) {
   const { shots, shotByName, timecodeAt } = createTimeline(reel);
   const { start } = shotByName(shot);
-  const chapter = `Chapter ${String(shots.findIndex((s) => s.name === shot) + 1).padStart(2, '0')}`;
+  const chapter = `${reel.chapterLabel} ${String(shots.findIndex((s) => s.name === shot) + 1).padStart(2, '0')}`;
   return (
     // Decorative: the timecode and section headings already carry the structure.
     <div data-film-cut={shot} aria-hidden="true" className="chapter-title">

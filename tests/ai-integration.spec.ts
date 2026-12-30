@@ -4,8 +4,8 @@ import { test, expect, type Page } from '@playwright/test';
  * Opens the page and waits for the film to be ready: until then the loading screen covers the
  * page, and the page returns to the top on hydration, undoing any earlier scroll.
  */
-async function openPage(page: Page) {
-  await page.goto('/ai-integration');
+async function openPage(page: Page, path = '/ai-integration') {
+  await page.goto(path);
   await page.locator('.film[data-ready]').waitFor();
 }
 
@@ -118,6 +118,30 @@ test.describe('AI Integration Landing Page', () => {
     await chip.scrollIntoViewIfNeeded();
     await chip.click();
     await expect(packages.getByText('Your fix')).toHaveCount(0);
+  });
+
+  test('the Hebrew page reads right to left, prices in shekels and links back to English', async ({ page }) => {
+    await openPage(page, '/he/ai-integration');
+    await expect(page.locator('[lang="he"][dir="rtl"]').first()).toBeAttached();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('אתם מקבלים');
+    await page.locator('#packages').scrollIntoViewIfNeeded();
+    await expect(page.getByText('₪3,500', { exact: true })).toBeVisible();
+    await expect(page.getByText('$1,000', { exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: 'English' }).click();
+    await expect(page).toHaveURL(/\/ai-integration$/);
+  });
+
+  test('the Hebrew call button writes in Hebrew, with the pick', async ({ page, context }) => {
+    const target = /wa\.me|whatsapp\.com/;
+    await context.route(target, (route) => route.abort());
+    await openPage(page, '/he/ai-integration');
+    await page.getByRole('button', { name: 'לידים הולכים לאיבוד' }).click();
+
+    const requestPromise = context.waitForEvent('request', (request) => target.test(request.url()));
+    await page.getByRole('button', { name: 'לשיחה חינם של 30 דקות' }).click();
+    const url = decodeURIComponent((await requestPromise).url());
+    expect(url).toContain('אשמח לקבוע שיחת היכרות');
+    expect(url).toContain('לידים נופלים בין הכיסאות');
   });
 
   test('the closing call carries the pick into the message', async ({ page, context }) => {
