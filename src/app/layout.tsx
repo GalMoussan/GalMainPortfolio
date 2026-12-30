@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { Fraunces } from "next/font/google";
 import { StarBackground } from "@/components/StarBackground";
 import { CookieConsent } from "@/components/CookieConsent";
+import { SHARE_IMAGES, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -33,13 +34,19 @@ const description =
   "Gal Moussan is a fullstack developer and AI integration specialist in Israel. He builds AI agent systems and web apps, and teaches teams to work with Claude Code and other coding agents.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title,
   description,
   openGraph: {
     title,
     description,
+    siteName: "Gal Moussan",
     locale: "en_US",
     type: "website",
+    images: [SHARE_IMAGES.home],
+  },
+  twitter: {
+    card: "summary_large_image",
   },
   robots: {
     index: true,

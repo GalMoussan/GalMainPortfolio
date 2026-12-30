@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
+  alternates: { canonical: '/tools/snake' },
   title: 'Snake | Gal Moussan',
   description: 'Classic Snake game built with TypeScript and HTML5 Canvas',
 };

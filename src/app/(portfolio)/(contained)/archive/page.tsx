@@ -8,6 +8,7 @@ import { PasswordReveal } from '@/components/ui/PasswordReveal';
 export const metadata: Metadata = {
   title: 'Archive | Gal Moussan',
   description: "Everything I've built, by year.",
+  alternates: { canonical: '/archive' },
 };
 
 interface ArchiveProject {

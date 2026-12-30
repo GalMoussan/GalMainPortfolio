@@ -15,6 +15,7 @@ import { Development } from '../_components/Development';
 import { AboutGal } from '../_components/AboutGal';
 import { FAQ } from '../_components/FAQ';
 import { FinalCTA } from '../_components/FinalCTA';
+import { SHARE_IMAGES, SITE_URL } from '@/lib/site';
 
 type PageProps = {
   params: { vertical?: string[] };
@@ -28,10 +29,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: config.seoMeta.title,
     description: config.seoMeta.description,
     keywords: config.seoMeta.keywords,
+    alternates: { canonical: slug === 'default' ? '/ai-integration' : `/ai-integration/for-${slug}` },
     openGraph: {
       title: config.seoMeta.title,
       description: config.seoMeta.description,
+      siteName: 'Gal Moussan',
       type: 'website',
+      images: [SHARE_IMAGES.services],
     },
   };
 }
@@ -55,7 +59,7 @@ export default function AIIntegrationPage({ params }: PageProps) {
       '@type': 'Person',
       name: 'Gal Moussan',
       jobTitle: 'AI Integration Engineer',
-      url: 'https://galmoussan.com',
+      url: SITE_URL,
       address: {
         '@type': 'PostalAddress',
         addressCountry: 'IL',

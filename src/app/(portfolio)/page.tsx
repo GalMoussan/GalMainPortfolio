@@ -10,6 +10,11 @@ import { Footer } from '@/components/layout/Footer';
 import { featuredProjects } from '@/data/featured-projects';
 import { otherProjects } from '@/data/other-projects';
 import { HOME_REEL, RISE_START } from '@/lib/sequenceConfig';
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+};
 
 /**
  * The home page is one film in five chapters. The page scrolls natively over the pinned film;

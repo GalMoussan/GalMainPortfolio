@@ -2,12 +2,13 @@ import { Nav } from '@/components/layout/Nav';
 import { SocialSidebar } from '@/components/layout/SocialSidebar';
 import { EmailSidebar } from '@/components/layout/EmailSidebar';
 import { email, socialLinks } from '@/data/social-links';
+import { SITE_URL } from '@/lib/site';
 
 const personJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'Person',
   name: 'Gal Moussan',
-  url: 'https://galmoussan.com',
+  url: SITE_URL,
   jobTitle: 'Fullstack Developer & AI Integration Specialist',
   email: `mailto:${email}`,
   address: {

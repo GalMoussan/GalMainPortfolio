@@ -4,6 +4,7 @@ import Link from 'next/link';
 export const metadata = {
   title: 'Cookie Policy | Gal Moussan',
   description: 'Cookie policy for galmoussan.com - how we use cookies',
+  alternates: { canonical: '/cookie-policy' },
 };
 
 export default function CookiePolicyPage() {

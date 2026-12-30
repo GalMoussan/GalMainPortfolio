@@ -3,6 +3,7 @@ import { LegalPageLayout } from '@/components/layout/LegalPageLayout';
 export const metadata = {
   title: 'Terms of Use | Gal Moussan',
   description: 'Terms of use for galmoussan.com',
+  alternates: { canonical: '/terms' },
 };
 
 export default function TermsPage() {

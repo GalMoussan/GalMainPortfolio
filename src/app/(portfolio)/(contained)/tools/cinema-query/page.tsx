@@ -4,6 +4,7 @@ import Link from 'next/link';
 export const metadata: Metadata = {
   title: 'CinemaQuery | Gal Moussan',
   description: 'Semantic movie search powered by AI embeddings and Claude re-ranking',
+  alternates: { canonical: '/tools/cinema-query' },
 };
 
 export default function CinemaQueryPage() {
